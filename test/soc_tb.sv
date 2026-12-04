@@ -2,16 +2,33 @@
 `default_nettype none
 
 module soc_tb;
-    localparam BIT_NS = 80;
+    // Match the submitted top-level clock and its rounded UART divider.
+    localparam BIT_NS = 8750;
     reg clk = 0;
-    always #5 clk = !clk;
+    always #125 clk = !clk;
     reg rst_n = 0;
-    wire [7:0] gpio_in = 0;
-    wire [7:0] gpio_out;
+    reg ena = 0;
+    wire [7:0] uo_out, uio_out, uio_oe;
     wire uart_out, ram_cs_n, ram_sck, ram_mosi, ram_drive, halted;
-    wire [2:0] fault;
     reg ram_miso = 0;
-    rv32e_mcu #(.CLK_HZ(100_000_000), .BAUD(12_500_000)) dut (.*);
+    assign uart_out = uio_out[4];
+    assign halted = uio_out[5];
+    assign ram_drive = &uio_oe[2:0];
+    assign ram_cs_n = uio_oe[0] ? uio_out[0] : 1'b1;
+    assign ram_sck = uio_oe[1] ? uio_out[1] : 1'b0;
+    assign ram_mosi = uio_out[2];
+`ifdef GL_TEST
+    supply1 vdd;
+    supply0 vss;
+`endif
+    tt_um_sherlock_rv32e dut (
+`ifdef GL_TEST
+        .VPWR(vdd), .VGND(vss),
+`endif
+        .clk(clk), .rst_n(rst_n), .ena(ena),
+        .ui_in(8'b0), .uo_out(uo_out),
+        .uio_in({4'b0, ram_miso, 3'b0}), .uio_out(uio_out), .uio_oe(uio_oe)
+    );
 
     reg [7:0] mem [0:65535];
     reg [7:0] opcode, shift;
@@ -39,7 +56,7 @@ module soc_tb;
     end
     always @(negedge ram_sck) begin
         if (bit_count >= 24 && opcode == 8'h03)
-            ram_miso = mem[pointer][7 - (bit_count % 8)];
+            ram_miso <= #30 mem[pointer][7 - (bit_count % 8)];
     end
 
     reg [159:0] output_text = 0;
@@ -65,22 +82,37 @@ module soc_tb;
     integer i, image_size;
     initial begin
         if (!$value$plusargs("image=%s", image)) $fatal(1, "Missing firmware image");
+        if ($test$plusargs("trace")) begin
+            $dumpfile("build/audit-spi.vcd");
+            $dumpvars(1, soc_tb);
+        end
         if (!$value$plusargs("size=%d", image_size) || image_size < 1 || image_size > 65536)
             $fatal(1, "Invalid firmware size");
         for (i = 0; i < 65536; i = i + 1) mem[i] = 8'ha7;
         $readmemh(image, mem, 0, image_size - 1);
         repeat (4) @(negedge clk);
-        if (ram_drive !== 0) $fatal(1, "SPI outputs enabled during reset");
+        if (uio_oe !== 0) $fatal(1, "Tile drives pins while deselected");
+        ena = 1;
+        repeat (2) @(negedge clk);
+        if (uio_oe !== 8'h70 || ram_drive !== 0)
+            $fatal(1, "SPI outputs enabled during reset");
         rst_n = 1;
+        #10;
+        if (uio_oe !== 8'h77) $fatal(1, "Wrong pin directions after reset release");
         wait (halted);
         $display("UART: %s", output_text);
-        if (fault !== 5 || character_count != 20 || output_text !== {"RV32E SELFTEST PASS", 8'h0a})
-            $fatal(1, "Firmware self-test failed, fault=%d", fault);
+        if (uio_out[6] !== 1'b1 || character_count != 20 ||
+            output_text !== {"RV32E SELFTEST PASS", 8'h0a})
+            $fatal(1, "Firmware self-test failed");
+        @(negedge clk);
+        rst_n = 0;
+        #10;
+        if (uio_oe !== 8'h70) $fatal(1, "SPI outputs retained ownership on reset");
         $display("MCU SPI RAM / C firmware / UART integration PASS");
         $finish;
     end
     initial begin
-        #10_000_000;
+        #100_000_000;
         $fatal(1, "Firmware simulation timed out");
     end
 endmodule

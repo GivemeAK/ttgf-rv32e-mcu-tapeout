@@ -9,7 +9,7 @@ module spi_ram (
     input wire [3:0] write_mask,
     output wire ready,
     output wire [31:0] read_data,
-    output wire cs_n, sck, mosi,
+    output reg cs_n, sck, mosi,
     input wire miso
 );
     localparam IDLE = 3'd0, RISE = 3'd1, FALL = 3'd2, GAP = 3'd3, DONE = 3'd4;
@@ -23,14 +23,14 @@ module spi_ram (
     wire [15:0] byte_address = addr + {14'b0, lane};
 
     assign ready = state == DONE;
-    assign cs_n = !rst_n || !(state == RISE || state == FALL);
-    assign sck = rst_n && state == FALL;
-    assign mosi = shift_out[55];
     assign read_data = {shift_in[7:0], shift_in[15:8], shift_in[23:16], shift_in[31:24]};
 
     always @(posedge clk) begin
         if (!rst_n) begin
             state <= IDLE;
+            cs_n <= 1'b1;
+            sck <= 1'b0;
+            mosi <= 1'b0;
         end else case (state)
             IDLE: if (valid) begin
                 shift_in <= 0;
@@ -38,6 +38,8 @@ module spi_ram (
                     pending <= 0;
                     shift_out <= {8'h03, addr, 32'b0};
                     bits_left <= 56;
+                    cs_n <= 1'b0;
+                    mosi <= 1'b0; // MSB of READ command
                     state <= RISE;
                 end else begin
                     pending <= write_mask;
@@ -47,20 +49,28 @@ module spi_ram (
             end
             RISE: begin
                 shift_in <= {shift_in[30:0], miso};
+                sck <= 1'b1;
                 state <= FALL;
             end
             FALL: begin
                 shift_out <= {shift_out[54:0], 1'b0};
                 bits_left <= bits_left - 1'b1;
+                sck <= 1'b0;
+                mosi <= shift_out[54];
                 if (bits_left != 1) state <= RISE;
-                else if (pending == 0) state <= DONE;
-                else state <= GAP;
+                else begin
+                    cs_n <= 1'b1;
+                    if (pending == 0) state <= DONE;
+                    else state <= GAP;
+                end
             end
             // One transaction per written byte preserves arbitrary byte enables.
             GAP: begin
                 if (pending[lane]) begin
                     shift_out <= {8'h02, byte_address, data_shifted[7:0], 24'b0};
                     bits_left <= 32;
+                    cs_n <= 1'b0;
+                    mosi <= 1'b0; // MSB of WRITE command
                     state <= RISE;
                 end else if (lane == 3) state <= DONE;
                 if (!pending[lane] || lane != 3) begin

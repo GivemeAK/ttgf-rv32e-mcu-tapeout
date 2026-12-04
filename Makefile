@@ -1,9 +1,9 @@
 CROSS ?= riscv64-unknown-elf-
 BUILD ?= build
 ARCH = -march=rv32e -mabi=ilp32e
-RTL = src/rv32e_core.v src/spi_ram.v src/rv32e_mcu.v src/uart_tx.sv
+RTL = src/rv32e_core.v src/spi_ram.v src/rv32e_mcu.v src/uart_tx.sv src/tt_um_sherlock_rv32e.v
 
-.PHONY: test core-test
+.PHONY: test core-test alu-test gate-test
 test: core-test $(BUILD)/selftest.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/soc-test $(RTL) test/soc_tb.sv
 	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex)
@@ -11,6 +11,18 @@ test: core-test $(BUILD)/selftest.hex
 core-test: | $(BUILD)
 	iverilog -g2012 -s core_tb -o $(BUILD)/core-test src/rv32e_core.v test/core_tb.sv
 	vvp $(BUILD)/core-test
+
+alu-test: | $(BUILD)
+	python3 test/alu_vectors.py $(BUILD)/audit
+	iverilog -g2012 -s alu_vectors_tb -o $(BUILD)/alu-test src/rv32e_core.v test/alu_vectors_tb.sv
+	vvp $(BUILD)/alu-test +vectors=$(BUILD)/audit
+
+GF_MODELS = $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog
+gate-test: $(BUILD)/selftest.hex
+	iverilog -g2012 -DGL_TEST -DFUNCTIONAL -DUSE_POWER_PINS '-DUNIT_DELAY=#1' \
+		-s soc_tb -o $(BUILD)/gate-test "$(GF_MODELS)/primitives.v" \
+		"$(GF_MODELS)/gf180mcu_fd_sc_mcu7t5v0.v" "$(NETLIST)" test/soc_tb.sv
+	vvp $(BUILD)/gate-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex)
 
 $(BUILD):
 	mkdir -p $@
