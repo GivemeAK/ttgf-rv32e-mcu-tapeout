@@ -5,7 +5,7 @@ project:
   description: "Multicycle RV32E core with external SPI RAM, UART, GPIO and a cycle counter"
   language: "Verilog"
   clock_hz: 4000000
-  tiles: "2x2"
+  tiles: "3x2"
   top_module: "tt_um_sherlock_rv32e"
   source_files:
     - "tt_um_sherlock_rv32e.v"
