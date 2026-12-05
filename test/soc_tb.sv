@@ -34,7 +34,10 @@ module soc_tb;
     reg [7:0] opcode, shift;
     reg [15:0] pointer;
     integer bit_count;
+    integer spi_transactions = 0;
+    realtime started_at;
     always @(negedge ram_cs_n) begin
+        if (rst_n) spi_transactions = spi_transactions + 1;
         bit_count = 0;
         opcode = 0;
         shift = 0;
@@ -97,9 +100,12 @@ module soc_tb;
         if (uio_oe !== 8'h70 || ram_drive !== 0)
             $fatal(1, "SPI outputs enabled during reset");
         rst_n = 1;
+        started_at = $realtime;
         #10;
         if (uio_oe !== 8'h77) $fatal(1, "Wrong pin directions after reset release");
         wait (halted);
+        $display("BENCH: %0.0f cycles, %0d SPI transactions",
+                 ($realtime - started_at) / 250.0, spi_transactions);
         $display("UART: %s", output_text);
         if (uio_out[6] !== 1'b1 || character_count != 20 ||
             output_text !== {"RV32E SELFTEST PASS", 8'h0a})

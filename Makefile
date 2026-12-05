@@ -1,12 +1,16 @@
 CROSS ?= riscv64-unknown-elf-
 BUILD ?= build
+FIRMWARE_CPPFLAGS ?=
 ARCH = -march=rv32e -mabi=ilp32e
 RTL = src/rv32e_core.v src/spi_ram.v src/rv32e_mcu.v src/uart_tx.sv src/tt_um_sherlock_rv32e.v
 
-.PHONY: test core-test alu-test gate-test
+.PHONY: test core-test alu-test gate-test fetch-buffer-test
 test: core-test $(BUILD)/selftest.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/soc-test $(RTL) test/soc_tb.sv
 	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex)
+
+fetch-buffer-test:
+	$(MAKE) test BUILD=$(BUILD)/fetch-buffer FIRMWARE_CPPFLAGS=-DFETCH_BUFFER_TEST
 
 core-test: | $(BUILD)
 	iverilog -g2012 -s core_tb -o $(BUILD)/core-test src/rv32e_core.v test/core_tb.sv
@@ -28,7 +32,7 @@ $(BUILD):
 	mkdir -p $@
 
 $(BUILD)/selftest.elf: sdk/start.S sdk/selftest.c sdk/memory.ld | $(BUILD)
-	$(CROSS)gcc $(ARCH) -Os -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S sdk/selftest.c -o $@
+	$(CROSS)gcc $(FIRMWARE_CPPFLAGS) $(ARCH) -Os -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S sdk/selftest.c -o $@
 
 $(BUILD)/selftest.hex: $(BUILD)/selftest.elf
 	$(CROSS)objcopy -O binary $< $(BUILD)/selftest.bin

@@ -5,6 +5,7 @@ module rv32e_core (
     input wire rst_n,
     // A request stays stable until ready. Reads return an aligned little-endian word.
     output wire valid,
+    output wire instruction_fetch,
     output reg [31:0] addr,
     output wire [31:0] write_data,
     output wire [3:0] write_mask,
@@ -40,6 +41,7 @@ module rv32e_core (
     wire [31:0] imm_j = {{11{instruction[31]}}, instruction[31], instruction[19:12],
                          instruction[20], instruction[30:21], 1'b0};
 
+    assign instruction_fetch = state == FETCH;
     assign valid = rst_n && (state == FETCH || state == MEMORY);
     assign halted = state == HALT;
     assign write_data = memory_data;

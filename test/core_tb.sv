@@ -14,7 +14,7 @@ module core_tb;
     wire ready = valid && delay_count == 3;
     wire error = addr >= 512;
     wire [31:0] read_data = ram[addr[8:2]];
-    rv32e_core dut (.*);
+    rv32e_core dut (.instruction_fetch(), .*);
 
     reg waiting = 0;
     reg [31:0] saved_addr, saved_data;
