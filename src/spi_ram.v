@@ -28,6 +28,9 @@ module spi_ram (
     always @(posedge clk) begin
         if (!rst_n) begin
             state <= IDLE;
+            bits_left <= 0;
+            lane <= 0;
+            pending <= 0;
             cs_n <= 1'b1;
             sck <= 1'b0;
             mosi <= 1'b0;
