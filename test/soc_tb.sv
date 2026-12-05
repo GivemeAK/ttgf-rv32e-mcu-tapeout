@@ -7,6 +7,7 @@ module soc_tb;
     always #62.5 clk = !clk;
     reg rst_n = 0, ena = 0;
     wire [7:0] uo_out, uio_out, uio_oe;
+    reg uart_rx = 1;
     wire uart_out = uo_out[4];
     wire halted = uo_out[5];
     wire flash_cs_n = uio_oe[0] ? uio_out[0] : 1'b1;
@@ -27,7 +28,7 @@ module soc_tb;
 `ifdef GL_TEST
         .VPWR(vdd), .VGND(vss),
 `endif
-        .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in(8'b0),
+        .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in({4'b0, uart_rx, 3'b0}),
         .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe)
     );
 
@@ -39,6 +40,7 @@ module soc_tb;
     reg [7:0] data_byte;
     integer edges, header, data_count;
     integer psram_reset_stage = 0;
+    realtime boot_start;
     realtime selected_at, max_ram_select = 0;
     integer flash_reads = 0, ram_reads = 0, ram_writes = 0;
     function automatic integer ram_index(input [23:0] a);
@@ -79,7 +81,7 @@ module soc_tb;
                         if (psram_reset_stage != 2) $fatal(1, "CPU started before PSRAM reset");
                         if (!selected_flash) $fatal(1, "Flash opcode on RAM");
                         header = 40;
-                        data_count = 8;
+                        data_count = 32;
                         flash_reads = flash_reads + 1;
                     end
                     8'heb: begin
@@ -106,7 +108,8 @@ module soc_tb;
         end else begin
             if (oe !== 4'hf) $fatal(1, "Write must use four data pins");
             data_byte = {data_byte[3:0], dq};
-            if (edges == header + 1) ram[ram_index(address)] = data_byte;
+            if ((edges - header) % 2 == 1)
+                ram[ram_index(address + (edges - header) / 2)] = data_byte;
         end
         edges = edges + 1;
     end
@@ -125,7 +128,11 @@ module soc_tb;
         end
     end
     always @(posedge flash_cs_n or posedge ram_cs_n) begin
-        if (rst_n && edges > 0 && edges != header + data_count)
+        if (rst_n && edges > 0 &&
+            (selected_flash ? (edges != header + 8 && edges != header + 32) :
+             command == 8'h38 ? (edges < header + 2 || edges > header + 8 ||
+                                  (edges - header) % 2 != 0) :
+             edges != header + data_count))
             $fatal(1, "Wrong QSPI edge count: %0d", edges);
         if (rst_n && edges > 0 && !selected_flash) begin
             if ($realtime - selected_at > max_ram_select)
@@ -137,7 +144,28 @@ module soc_tb;
     always @(oe or chip_driving)
         if (chip_driving && oe != 0) $fatal(1, "QSPI contention");
 
+    task automatic send_uart(input [7:0] data);
+        uart_rx = 0;
+        #BIT_NS;
+        for (integer bit_num = 0; bit_num < 8; bit_num = bit_num + 1) begin
+            uart_rx = data[bit_num];
+            #BIT_NS;
+        end
+        uart_rx = 1;
+        #BIT_NS;
+    endtask
+
+    initial begin
+        if ($test$plusargs("peripherals")) begin
+            wait (rst_n);
+            #1000;
+            for (integer byte_num = 0; byte_num < 5; byte_num = byte_num + 1)
+                send_uart(8'ha1 + 8'(byte_num));
+        end
+    end
+
     reg [159:0] output_text = 0;
+    realtime first_uart_edge;
     integer character_count = 0;
     reg [7:0] character;
     integer bit_index;
@@ -145,6 +173,7 @@ module soc_tb;
         wait (flash_reads == 1);
         forever begin
             @(negedge uart_out);
+            if (character_count == 0) first_uart_edge = $realtime;
             #(BIT_NS + BIT_NS/2);
             for (bit_index = 0; bit_index < 8; bit_index = bit_index + 1) begin
                 character[bit_index] = uart_out;
@@ -171,10 +200,13 @@ module soc_tb;
         repeat (4) @(negedge clk);
         if (uio_oe !== 0) $fatal(1, "Bus driven in reset");
         rst_n = 1;
+        boot_start = $realtime;
         repeat (1900) @(negedge clk);
         if (psram_reset_stage != 0 || flash_reads != 0 || ram_reads != 0 || ram_writes != 0)
             $fatal(1, "Memory accessed before power-up wait");
         wait (halted);
+        $display("Boot to first UART byte: %0.0f cycles", (first_uart_edge - boot_start) / 125.0);
+        $display("Boot to halt: %0.0f cycles", ($realtime - boot_start) / 125.0);
         repeat (2) @(negedge clk);
         if (uo_out[6] !== 1'b1 || character_count != 20 ||
             output_text !== {"RV32E SELFTEST PASS", 8'h0a})

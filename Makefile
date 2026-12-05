@@ -1,12 +1,17 @@
 CROSS ?= riscv64-unknown-elf-
 BUILD ?= build
+FIRMWARE_CPPFLAGS ?=
+SIM_ARGS ?=
 ARCH = -march=rv32e -mabi=ilp32e
-RTL = src/rv32e_core.v src/qspi_memory.v src/rv32e_mcu.v src/uart_tx.sv src/tt_um_sherlock_rv32e.v
+RTL = src/rv32e_core.v src/qspi_memory.v src/rv32e_mcu.v src/uart_tx.sv src/uart_rx.sv src/tt_um_sherlock_rv32e.v
 
-.PHONY: test core-test alu-test gate-test
+.PHONY: test core-test alu-test gate-test peripheral-test
 test: core-test $(BUILD)/selftest.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/soc-test $(RTL) test/soc_tb.sv
-	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex)
+	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex) $(SIM_ARGS)
+
+peripheral-test:
+	$(MAKE) test BUILD=$(BUILD)/peripherals FIRMWARE_CPPFLAGS=-DPERIPHERAL_SELFTEST SIM_ARGS=+peripherals
 
 core-test: | $(BUILD)
 	iverilog -g2012 -s core_tb -o $(BUILD)/core-test src/rv32e_core.v test/core_tb.sv
@@ -22,13 +27,13 @@ gate-test: $(BUILD)/selftest.hex
 	iverilog -g2012 -DGL_TEST -DFUNCTIONAL -DUSE_POWER_PINS '-DUNIT_DELAY=#1' \
 		-s soc_tb -o $(BUILD)/gate-test "$(GF_MODELS)/primitives.v" \
 		"$(GF_MODELS)/gf180mcu_fd_sc_mcu7t5v0.v" "$(NETLIST)" test/soc_tb.sv
-	vvp $(BUILD)/gate-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex)
+	vvp $(BUILD)/gate-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex) $(SIM_ARGS)
 
 $(BUILD):
 	mkdir -p $@
 
 $(BUILD)/selftest.elf: sdk/start.S sdk/selftest.c sdk/memory.ld | $(BUILD)
-	$(CROSS)gcc $(ARCH) -Os -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S sdk/selftest.c -o $@
+	$(CROSS)gcc $(FIRMWARE_CPPFLAGS) $(ARCH) -Os -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S sdk/selftest.c -o $@
 
 $(BUILD)/selftest.hex: $(BUILD)/selftest.elf
 	$(CROSS)objcopy -O binary $< $(BUILD)/selftest.bin

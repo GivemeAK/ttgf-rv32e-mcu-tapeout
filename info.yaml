@@ -13,6 +13,7 @@ project:
     - "rv32e_core.v"
     - "qspi_memory.v"
     - "uart_tx.sv"
+    - "uart_rx.sv"
 pinout:
   ui[0]: "GPIO_IN0"
   uo[0]: "GPIO_OUT0"
@@ -23,7 +24,7 @@ pinout:
   ui[2]: "GPIO_IN2"
   uo[2]: "GPIO_OUT2"
   uio[2]: "QSPI_IO1"
-  ui[3]: "GPIO_IN3"
+  ui[3]: "UART_RX / GPIO_IN3"
   uo[3]: "GPIO_OUT3"
   uio[3]: "QSPI_SCK"
   ui[4]: "GPIO_IN4"

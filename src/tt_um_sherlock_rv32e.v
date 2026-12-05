@@ -16,7 +16,7 @@ module tt_um_sherlock_rv32e (
     assign uo_out = {gpio_out[7], |fault, halted, uart_out, gpio_out[3:0]};
 
     rv32e_mcu mcu (
-        .clk(clk), .rst_n(running), .gpio_in(ui_in), .gpio_out(gpio_out),
+        .clk(clk), .rst_n(running), .gpio_in(ui_in), .uart_in(ui_in[3]), .gpio_out(gpio_out),
         .uart_out(uart_out), .flash_cs_n(flash_cs_n), .ram_cs_n(ram_cs_n),
         .mem_sck(mem_sck), .dq_in({uio_in[5:4], uio_in[2:1]}),
         .dq_out(dq_out), .dq_oe(dq_oe), .halted(halted), .fault(fault)

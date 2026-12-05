@@ -4,7 +4,7 @@ module rv32e_mcu #(
     parameter integer CLK_HZ = 8_000_000,
     parameter integer BAUD = 115_200
 ) (
-    input wire clk, rst_n,
+    input wire clk, rst_n, uart_in,
     input wire [7:0] gpio_in,
     output reg [7:0] gpio_out,
     output wire uart_out,
@@ -14,7 +14,7 @@ module rv32e_mcu #(
     output wire halted,
     output wire [2:0] fault
 );
-    wire valid, ready, error;
+    wire valid, ready, error, instruction_fetch;
     wire [31:0] addr, write_data, read_data;
     wire [3:0] write_mask;
     // Give both memories time to power up before the first fetch.
@@ -32,7 +32,16 @@ module rv32e_mcu #(
     wire gpio_in_selected = addr == 32'h10000014;
     wire counter_selected = addr == 32'h10000020;
     wire spi_counter_selected = addr == 32'h10000024;
-    wire uart_busy;
+    wire rx_data_selected = addr == 32'h10000008;
+    wire rx_status_selected = addr == 32'h1000000c;
+    wire deadline_selected = addr == 32'h10000028;
+    wire timer_status_selected = addr == 32'h1000002c;
+    wire reading = write_mask == 0;
+    wire word_write = write_mask == 4'b1111;
+    wire uart_busy, rx_available, rx_overrun;
+    wire [7:0] rx_data;
+    reg [31:0] deadline;
+    reg timer_armed, timer_pending;
     wire uart_write = uart_data_selected && write_mask[0];
     reg [31:0] counter;
     reg [31:0] spi_counter;
@@ -41,19 +50,25 @@ module rv32e_mcu #(
     assign ready = valid && (memory_selected ? ram_ready : !(uart_write && uart_busy));
     assign error = valid && !(memory_selected || gpio_out_selected ||
                              (uart_data_selected && write_mask == 4'b0001) ||
-                             (write_mask == 0 &&
-                              (uart_status_selected || gpio_in_selected || counter_selected || spi_counter_selected)));
+                             (reading && (uart_status_selected || gpio_in_selected ||
+                                          counter_selected || spi_counter_selected || rx_data_selected)) ||
+                             ((reading || word_write) &&
+                              (rx_status_selected || deadline_selected || timer_status_selected)));
     assign read_data = memory_selected ? ram_data :
+                       rx_data_selected ? {24'b0, rx_data} :
+                       rx_status_selected ? {30'b0, rx_overrun, rx_available} :
+                       deadline_selected ? deadline :
+                       timer_status_selected ? {30'b0, timer_armed, timer_pending} :
                        uart_status_selected ? {31'b0, !uart_busy} :
                        gpio_in_selected ? {24'b0, gpio_in} :
                        gpio_out_selected ? {24'b0, gpio_out} :
                        spi_counter_selected ? spi_counter : counter;
 
-    rv32e_core core (.rst_n(core_reset_n), .instruction_fetch(), .*);
+    rv32e_core core (.rst_n(core_reset_n), .*);
     qspi_memory memory (
         .clk(clk), .rst_n(rst_n), .valid(valid && memory_selected),
         .power_ready(powerup[11]), .initialized(memory_initialized),
-        .flash(flash_selected), .addr(flash_selected ? addr[23:0] : {1'b0, addr[22:0]}),
+        .flash(flash_selected), .instruction_fetch(instruction_fetch), .addr(flash_selected ? addr[23:0] : {1'b0, addr[22:0]}),
         .write_data(write_data), .write_mask(write_mask),
         .ready(ram_ready), .read_data(ram_data), .flash_cs_n(flash_cs_n),
         .ram_cs_n(ram_cs_n), .sck(mem_sck), .dq_in(dq_in), .dq_out(dq_out), .dq_oe(dq_oe)
@@ -62,16 +77,36 @@ module rv32e_mcu #(
         .clk(clk), .rst(!rst_n), .start(ready && !error && uart_write),
         .data(write_data[7:0]), .tx(uart_out), .busy(uart_busy), .done()
     );
+    uart_rx #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) receiver (
+        .clk(clk), .rst_n(rst_n), .serial_in(uart_in),
+        .pop(ready && reading && rx_data_selected),
+        .clear_overrun(ready && word_write && rx_status_selected && write_data[1]),
+        .data(rx_data), .available(rx_available), .overrun(rx_overrun)
+    );
+    wire [31:0] next_counter = counter + 1'b1;
     always @(posedge clk) begin
         if (!rst_n) begin
             powerup <= 0;
             counter <= 0;
+            deadline <= 0;
+            timer_armed <= 0;
+            timer_pending <= 0;
             spi_counter <= 0;
             previous_cs_n <= 1'b1;
             gpio_out <= 0;
         end else begin
             if (!powerup[11]) powerup <= powerup + 1'b1;
-            counter <= counter + 1'b1;
+            counter <= next_counter;
+            if (ready && word_write && timer_status_selected && write_data[0])
+                timer_pending <= 0;
+            if (ready && word_write && deadline_selected) begin
+                deadline <= write_data;
+                timer_pending <= write_data == next_counter;
+                timer_armed <= write_data != next_counter;
+            end else if (timer_armed && next_counter == deadline) begin
+                timer_pending <= 1;
+                timer_armed <= 0;
+            end
             previous_cs_n <= ram_cs_n && flash_cs_n;
             if (previous_cs_n && !(ram_cs_n && flash_cs_n))
                 spi_counter <= spi_counter + 1'b1;
