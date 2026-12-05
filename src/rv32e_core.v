@@ -16,7 +16,7 @@ module rv32e_core (
     output reg [2:0] fault
 );
     localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2,
-               WRITEBACK = 3'd3, HALT = 3'd4;
+               WRITEBACK = 3'd3, HALT = 3'd4, DECODE = 3'd5;
     localparam ILLEGAL = 3'd1, MISALIGNED = 3'd2, BUS_ERROR = 3'd3,
                ECALL = 3'd4, BREAKPOINT = 3'd5;
     reg [2:0] state;
@@ -47,8 +47,11 @@ module rv32e_core (
     wire [4:0] rs2 = instruction[24:20];
     wire [2:0] funct3 = instruction[14:12];
     wire [6:0] funct7 = instruction[31:25];
-    wire [31:0] a = registers[rs1[3:0]];
-    wire [31:0] b = registers[rs2[3:0]];
+    wire [31:0] rs1_value = registers[rs1[3:0]];
+    wire [31:0] rs2_value = registers[rs2[3:0]];
+    reg [31:0] a, b, operand;
+    reg [16:0] add_low;
+    reg [15:0] add_rhs_high;
     wire [31:0] imm_i = {{20{instruction[31]}}, instruction[31:20]};
     wire [31:0] imm_s = {{20{instruction[31]}}, instruction[31:25], instruction[11:7]};
     wire [31:0] imm_b = {{19{instruction[31]}}, instruction[31], instruction[7],
@@ -56,6 +59,11 @@ module rv32e_core (
     wire [31:0] imm_u = {instruction[31:12], 12'b0};
     wire [31:0] imm_j = {{11{instruction[31]}}, instruction[31], instruction[19:12],
                          instruction[20], instruction[30:21], 1'b0};
+
+    wire [31:0] decoded_operand = instruction[5] ? rs2_value : imm_i;
+    wire subtract = instruction[5] && instruction[30];
+    wire [31:0] add_rhs = decoded_operand ^ {32{subtract}};
+    wire [15:0] add_high = a[31:16] + add_rhs_high + {15'b0, add_low[16]};
 
     assign instruction_fetch = state == FETCH;
     assign valid = rst_n && (state == FETCH || state == MEMORY);
@@ -68,7 +76,6 @@ module rv32e_core (
     reg [3:0] store_mask;
     reg [2:0] exception;
     reg uses_rd, uses_rs1, uses_rs2, access_memory, store, branch_taken;
-    reg [31:0] operand;
     reg register_alu;
     always @* begin
         next_pc = pc + 4;
@@ -83,7 +90,6 @@ module rv32e_core (
         store = 0;
         branch_taken = 0;
         register_alu = instruction[5];
-        operand = register_alu ? b : imm_i;
         case (instruction[6:0])
             7'h37, 7'h17: begin
                 uses_rd = 1;
@@ -139,7 +145,7 @@ module rv32e_core (
                     !(funct7 == 7'h20 && (funct3 == 0 || funct3 == 5)))
                     exception = ILLEGAL;
                 case (funct3)
-                    0: result = register_alu && instruction[30] ? a - operand : a + operand;
+                    0: result = {add_high, add_low[15:0]};
                     1: begin
                         result = a << operand[4:0];
                         if (funct7 != 0) exception = ILLEGAL;
@@ -197,8 +203,18 @@ module rv32e_core (
                     state <= HALT;
                 end else begin
                     instruction <= read_data;
-                    state <= EXECUTE;
+                    state <= DECODE;
                 end
+            end
+            DECODE: begin
+                a <= rs1_value;
+                b <= rs2_value;
+                operand <= decoded_operand;
+                // The carry crosses the cycle boundary instead of a 32-bit adder.
+                add_low <= {1'b0, rs1_value[15:0]} + {1'b0, add_rhs[15:0]} +
+                           {16'b0, subtract};
+                add_rhs_high <= add_rhs[31:16];
+                state <= EXECUTE;
             end
             EXECUTE: begin
                 if (exception != 0) begin
