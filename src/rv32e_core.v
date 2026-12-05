@@ -21,7 +21,8 @@ module rv32e_core (
                ECALL = 3'd4, BREAKPOINT = 3'd5;
     reg [2:0] state;
     reg [31:0] pc, instruction;
-    reg [31:0] registers [1:15];
+    wire [31:0] registers [0:15];
+    assign registers[0] = 32'b0;
     reg [31:0] writeback_data;
     reg [15:0] writeback_enable;
 
@@ -29,9 +30,11 @@ module rv32e_core (
     genvar register_index;
     generate
         for (register_index = 1; register_index < 16; register_index = register_index + 1) begin : write_register
+            reg [31:0] value;
             always @(posedge clk)
                 if (rst_n && writeback_enable[register_index])
-                    registers[register_index] <= writeback_data;
+                    value <= writeback_data;
+            assign registers[register_index] = value;
         end
     endgenerate
     reg [31:0] memory_address, memory_data;
@@ -44,8 +47,8 @@ module rv32e_core (
     wire [4:0] rs2 = instruction[24:20];
     wire [2:0] funct3 = instruction[14:12];
     wire [6:0] funct7 = instruction[31:25];
-    wire [31:0] a = rs1[3:0] == 0 ? 32'b0 : registers[rs1[3:0]];
-    wire [31:0] b = rs2[3:0] == 0 ? 32'b0 : registers[rs2[3:0]];
+    wire [31:0] a = registers[rs1[3:0]];
+    wire [31:0] b = registers[rs2[3:0]];
     wire [31:0] imm_i = {{20{instruction[31]}}, instruction[31:20]};
     wire [31:0] imm_s = {{20{instruction[31]}}, instruction[31:25], instruction[11:7]};
     wire [31:0] imm_b = {{19{instruction[31]}}, instruction[31], instruction[7],
