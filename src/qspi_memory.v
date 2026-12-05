@@ -35,10 +35,10 @@ module qspi_memory (
     reg [5:0] burst_nibbles;
     reg filling;
     reg [1:0] line_valid;
-    reg [18:0] line_tag [0:1];
-    reg [31:0] line_word [0:7];
+    reg [19:0] line_tag [0:1];
+    reg [31:0] line_word [0:3];
     wire fetch = instruction_fetch && flash;
-    wire hit = fetch && line_valid[addr[4]] && line_tag[addr[4]] == addr[23:5];
+    wire hit = fetch && line_valid[addr[3]] && line_tag[addr[3]] == addr[23:4];
     wire [31:0] received_word = {rx[7:0], rx[15:8], rx[23:16], rx[31:24]};
     wire [1:0] next_lane = lane + 1'b1;
 
@@ -46,7 +46,7 @@ module qspi_memory (
                     state == ADDRESS ? (flash ? {3'b0, address_shift[23]} : address_shift[23:20]) :
                     state == DATA ? tx[7:4] : 4'b0;
     assign ready = state == DONE || (state == IDLE && hit && initialized);
-    assign read_data = fetch ? line_word[addr[4:2]] : received_word;
+    assign read_data = fetch ? line_word[addr[3:2]] : received_word;
 
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -82,10 +82,10 @@ module qspi_memory (
                     flash_cs_n <= !flash;
                     ram_cs_n <= flash;
                     command <= flash ? 8'h6b : 8'heb;
-                    transaction_address <= fetch ? {addr[23:4], 4'b0} : addr;
+                    transaction_address <= fetch ? {addr[23:3], 3'b0} : addr;
                     if (fetch) begin
-                        line_valid[addr[4]] <= 0;
-                        line_tag[addr[4]] <= addr[23:5];
+                        line_valid[addr[3]] <= 0;
+                        line_tag[addr[3]] <= addr[23:4];
                     end
                     dq_oe <= 4'h1;
                     left <= 8;
@@ -125,8 +125,8 @@ module qspi_memory (
                                 tx <= write_data[{next_lane, 3'b0} +: 8];
                             end else tx <= {tx[3:0], 4'b0};
                             if (filling && left[2:0] == 3'd1) begin
-                                line_word[{addr[4], ~left[4:3]}] <= received_word;
-                                if (left == 1) line_valid[addr[4]] <= 1;
+                                line_word[{addr[3], ~left[3]}] <= received_word;
+                                if (left == 1) line_valid[addr[3]] <= 1;
                             end
                         end
                         default: ;
@@ -150,7 +150,7 @@ module qspi_memory (
                             end
                         end
                         DUMMY: begin
-                            left <= filling ? 6'd32 : 6'd8;
+                            left <= filling ? 6'd16 : 6'd8;
                             state <= DATA;
                         end
                         DATA: state <= STOP;

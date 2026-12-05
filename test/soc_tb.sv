@@ -81,7 +81,7 @@ module soc_tb;
                         if (psram_reset_stage != 2) $fatal(1, "CPU started before PSRAM reset");
                         if (!selected_flash) $fatal(1, "Flash opcode on RAM");
                         header = 40;
-                        data_count = 32;
+                        data_count = 16;
                         flash_reads = flash_reads + 1;
                     end
                     8'heb: begin
@@ -129,7 +129,7 @@ module soc_tb;
     end
     always @(posedge flash_cs_n or posedge ram_cs_n) begin
         if (rst_n && edges > 0 &&
-            (selected_flash ? (edges != header + 8 && edges != header + 32) :
+            (selected_flash ? (edges != header + 8 && edges != header + 16) :
              command == 8'h38 ? (edges < header + 2 || edges > header + 8 ||
                                   (edges - header) % 2 != 0) :
              edges != header + data_count))
