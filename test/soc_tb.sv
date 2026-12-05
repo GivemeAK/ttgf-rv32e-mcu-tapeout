@@ -19,9 +19,13 @@ module soc_tb;
     wire [7:0] uio_in = chip_driving ?
         {2'b00, chip_data[3:2], 1'b0, chip_data[1:0], 1'b0} : 8'h00;
 
+`ifdef GL_TEST
+    supply1 vdd;
+    supply0 vss;
+`endif
     tt_um_sherlock_rv32e dut (
 `ifdef GL_TEST
-        .VPWR(1'b1), .VGND(1'b0),
+        .VPWR(vdd), .VGND(vss),
 `endif
         .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in(8'b0),
         .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe)
