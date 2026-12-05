@@ -15,12 +15,25 @@ module rv32e_core (
     output wire halted,
     output reg [2:0] fault
 );
-    localparam FETCH = 2'd0, EXECUTE = 2'd1, MEMORY = 2'd2, HALT = 2'd3;
+    localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2,
+               WRITEBACK = 3'd3, HALT = 3'd4;
     localparam ILLEGAL = 3'd1, MISALIGNED = 3'd2, BUS_ERROR = 3'd3,
                ECALL = 3'd4, BREAKPOINT = 3'd5;
-    reg [1:0] state;
+    reg [2:0] state;
     reg [31:0] pc, instruction;
     reg [31:0] registers [1:15];
+    reg [31:0] writeback_data;
+    reg [15:0] writeback_enable;
+
+    // Separate result selection and destination decode from the register-file write.
+    genvar register_index;
+    generate
+        for (register_index = 1; register_index < 16; register_index = register_index + 1) begin : write_register
+            always @(posedge clk)
+                if (rst_n && writeback_enable[register_index])
+                    registers[register_index] <= writeback_data;
+        end
+    endgenerate
     reg [31:0] memory_address, memory_data;
     reg [3:0] memory_mask;
     reg [2:0] memory_kind;
@@ -169,6 +182,7 @@ module rv32e_core (
     end
 
     always @(posedge clk) begin
+        writeback_enable <= 0;
         if (!rst_n) begin
             state <= FETCH;
             pc <= 0;
@@ -195,9 +209,12 @@ module rv32e_core (
                     memory_destination <= store ? 4'b0 : rd[3:0];
                     state <= MEMORY;
                 end else begin
-                    if (uses_rd && rd != 0) registers[rd[3:0]] <= result;
                     pc <= next_pc;
-                    state <= FETCH;
+                    if (uses_rd && rd != 0) begin
+                        writeback_enable <= 16'b1 << rd[3:0];
+                        writeback_data <= result;
+                        state <= WRITEBACK;
+                    end else state <= FETCH;
                 end
             end
             MEMORY: if (ready) begin
@@ -205,11 +222,15 @@ module rv32e_core (
                     fault <= BUS_ERROR;
                     state <= HALT;
                 end else begin
-                    if (memory_destination != 0) registers[memory_destination] <= load_result;
                     pc <= pc + 4;
-                    state <= FETCH;
+                    if (memory_destination != 0) begin
+                        writeback_enable <= 16'b1 << memory_destination;
+                        writeback_data <= load_result;
+                        state <= WRITEBACK;
+                    end else state <= FETCH;
                 end
             end
+            WRITEBACK: state <= FETCH;
             default: state <= HALT;
         endcase
     end
