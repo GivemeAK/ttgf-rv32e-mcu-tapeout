@@ -13,13 +13,9 @@ The SDK can use the following additional registers:
 |---|---|
 | `0x10000008` | Read and consume the oldest UART RX byte. Poll status before reading. |
 | `0x1000000c` | UART status: bit 0 available, bit 1 overrun. Write bit 1 as a word to clear overrun. |
-| `0x10000028` | Timer deadline. A word write arms the one-shot comparator and clears prior pending state. |
-| `0x1000002c` | Timer status: bit 0 pending, bit 1 armed. Write bit 0 as a word to acknowledge. |
+| `0x10000020` | Read the free-running 32-bit cycle counter. At 8 MHz, 8000 cycles equal 1 ms. |
 
-The timer compares against the existing 32-bit cycle counter. Schedule a
-deadline far enough ahead to allow the register write to complete. At 8 MHz,
-1 ms is 8000 ticks. Software polls the sticky pending bit.
-Run `make peripheral-test` for the UART FIFO and timer firmware regression.
+Run `make peripheral-test` for the UART FIFO and cycle counter regression.
 
 At an 8 MHz project clock the controller supplies 4 MHz SCK. Flash reads use
 6Bh (1-1-4) with eight dummy clocks. PSRAM uses EBh and 38h (1-4-4), retaining

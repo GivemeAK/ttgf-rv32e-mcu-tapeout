@@ -34,14 +34,10 @@ module rv32e_mcu #(
     wire spi_counter_selected = addr == 32'h10000024;
     wire rx_data_selected = addr == 32'h10000008;
     wire rx_status_selected = addr == 32'h1000000c;
-    wire deadline_selected = addr == 32'h10000028;
-    wire timer_status_selected = addr == 32'h1000002c;
     wire reading = write_mask == 0;
     wire word_write = write_mask == 4'b1111;
     wire uart_busy, rx_available, rx_overrun;
     wire [7:0] rx_data;
-    reg [31:0] deadline;
-    reg timer_armed, timer_pending;
     wire uart_write = uart_data_selected && write_mask[0];
     reg [31:0] counter;
     reg [31:0] spi_counter;
@@ -52,13 +48,10 @@ module rv32e_mcu #(
                              (uart_data_selected && write_mask == 4'b0001) ||
                              (reading && (uart_status_selected || gpio_in_selected ||
                                           counter_selected || spi_counter_selected || rx_data_selected)) ||
-                             ((reading || word_write) &&
-                              (rx_status_selected || deadline_selected || timer_status_selected)));
+                             ((reading || word_write) && rx_status_selected));
     assign read_data = memory_selected ? ram_data :
                        rx_data_selected ? {24'b0, rx_data} :
                        rx_status_selected ? {30'b0, rx_overrun, rx_available} :
-                       deadline_selected ? deadline :
-                       timer_status_selected ? {30'b0, timer_armed, timer_pending} :
                        uart_status_selected ? {31'b0, !uart_busy} :
                        gpio_in_selected ? {24'b0, gpio_in} :
                        gpio_out_selected ? {24'b0, gpio_out} :
@@ -88,25 +81,12 @@ module rv32e_mcu #(
         if (!rst_n) begin
             powerup <= 0;
             counter <= 0;
-            deadline <= 0;
-            timer_armed <= 0;
-            timer_pending <= 0;
             spi_counter <= 0;
             previous_cs_n <= 1'b1;
             gpio_out <= 0;
         end else begin
             if (!powerup[11]) powerup <= powerup + 1'b1;
             counter <= next_counter;
-            if (ready && word_write && timer_status_selected && write_data[0])
-                timer_pending <= 0;
-            if (ready && word_write && deadline_selected) begin
-                deadline <= write_data;
-                timer_pending <= write_data == next_counter;
-                timer_armed <= write_data != next_counter;
-            end else if (timer_armed && next_counter == deadline) begin
-                timer_pending <= 1;
-                timer_armed <= 0;
-            end
             previous_cs_n <= ram_cs_n && flash_cs_n;
             if (previous_cs_n && !(ram_cs_n && flash_cs_n))
                 spi_counter <= spi_counter + 1'b1;

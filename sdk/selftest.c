@@ -23,10 +23,9 @@ static int test_peripherals(void)
 {
     volatile uint32_t *rx = (void *)0x10000008;
     volatile uint32_t *rx_status = (void *)0x1000000c;
-    volatile uint32_t *cycles = (void *)0x10000020;
-    volatile uint32_t *deadline = (void *)0x10000028;
-    volatile uint32_t *timer = (void *)0x1000002c;
+    volatile const uint32_t *cycles = (void *)0x10000020;
 
+    uint32_t start = *cycles;
     while (!(*rx_status & 2)) {
     }
     for (uint32_t i = 0; i < 4; ++i)
@@ -35,19 +34,7 @@ static int test_peripherals(void)
     if (*rx_status != 2)
         return 0;
     *rx_status = 2;
-    if (*rx_status != 0)
-        return 0;
-
-    uint32_t start = *cycles;
-    *deadline = start + 16000;
-    if (*timer != 2)
-        return 0;
-    while (!(*timer & 1)) {
-    }
-    if (*timer != 1 || *cycles - start < 16000)
-        return 0;
-    *timer = 1;
-    return *timer == 0;
+    return *rx_status == 0 && *cycles != start;
 }
 #endif
 
