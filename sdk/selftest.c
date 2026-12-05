@@ -1,23 +1,5 @@
 #include <stdint.h>
 
-#ifdef FETCH_BUFFER_TEST
-extern unsigned test_fetch_invalidation(unsigned replacement);
-asm(
-    ".pushsection .text.fetch_test, \"ax\"\n"
-    ".balign 32\n"
-    ".global test_fetch_invalidation\n"
-    "test_fetch_invalidation:\n"
-    "mv a1, a0\n"
-    "auipc a2, 0\n"
-    "jal t0, 1f\n"
-    "sw a1, 20(a2)\n"
-    "jal t0, 1f\n"
-    "ret\n"
-    "1: addi a0, zero, 1\n"
-    "jr t0\n"
-    ".popsection\n"
-);
-#endif
 
 static volatile uint32_t initialized = 0x12345678;
 static volatile uint32_t zero_initialized;
@@ -47,15 +29,6 @@ int main(void)
         uart_write("RV32E SELFTEST FAIL\n");
         return 1;
     }
-#ifdef FETCH_BUFFER_TEST
-    volatile const uint32_t *const transactions = (void *)0x10000024;
-    uint32_t before = *transactions;
-    // Replace the cached ADDI with ADDI a0, zero, 2 and fetch it again.
-    if (test_fetch_invalidation(0x00200513) != 2 || *transactions <= before) {
-        uart_write("RV32E SELFTEST FAIL\n");
-        return 1;
-    }
-#endif
     uart_write("RV32E SELFTEST PASS\n");
     return 0;
 }

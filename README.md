@@ -1,45 +1,22 @@
-# RV32E MCU 与裸机 SDK
+# RV32E MCU for the Tiny Tapeout QSPI Pmod
 
-首版验收目标是在 FPGA 原型和 Tiny Tapeout 回片上运行同一份 GCC 编译的裸机 C 程序。程序验证栈、初始化数据、零初始化数据和外部 RAM 读写，再通过 UART 输出测试结果。
+The 8 MHz RV32E boots from W25Q128JV Flash on the official Tiny Tapeout QSPI
+Pmod. The first APS6404L is used as PSRAM. Firmware survives power-off in
+Flash. The SDK reconstructs its writable data in PSRAM after every reset.
 
-## 硬件
-
-- 多周期 RV32E 核，16 个整数寄存器。取指与数据访问经由同一个等待响应的总线接口。
-- 单 SPI RAM 保存程序、数据和栈。目标器件为 23LC512，工作在顺序访问模式。片外主控负责装载镜像和初始化 RAM。
-- 内存映射 UART TX、GPIO 和可轮询计数器。
-- 非法指令、未对齐访问和未映射访问进入停机状态，调试输出保留故障指示。首版不提供中断和可恢复异常处理。逐项验证后再声明支持的指令范围。
-
-## 内存映射草案
-
-| 地址 | 功能 |
+| Address | Function |
 |---|---|
-| `0x00000000–0x0000FFFF` | 64 KiB 外部 RAM，复位入口为地址 0 |
-| `0x10000000` | UART TX 数据 |
-| `0x10000004` | UART TX 状态 |
-| `0x10000010` | GPIO 输出 |
-| `0x10000014` | GPIO 输入 |
-| `0x10000020` | 自由运行计数器 |
+| 0x00000000–0x00FFFFFF | 16 MiB Flash, read only, reset vector at zero |
+| 0x01000000–0x017FFFFF | 8 MiB PSRAM A |
+| 0x10000000 / 0x10000004 | UART TX byte / ready |
+| 0x10000010 / 0x10000014 | GPIO output / input |
+| 0x10000020 / 0x10000024 | Cycle count / memory transactions |
 
-## 启动和总线所有权
+GPIO outputs use bits 0–3 and 7. Output pins 4–6 are UART TX, HALTED,
+and FAULT. FAULT also asserts on the self-test's intentional EBREAK.
 
-主控持续拉低复位时，ASIC 将 RAM 接口的输出驱动置为高阻。主控初始化 RAM、写入镜像并读回校验，然后取消自己的总线驱动，再释放复位。片外接线需要在 FPGA 上验证 SPI 输出使能和片选空闲电平。CPU 从地址 0 取指，启动代码设置栈并清零 `.bss`。镜像装载器按链接地址写入程序及已初始化数据。
-
-## 裸机工具链
-
-使用支持 `-march=rv32e -mabi=ilp32e` 的 RISC-V GCC。项目提供启动汇编、链接脚本、寄存器定义、UART/GPIO 驱动、镜像生成和装载脚本。首个自检程序用 UART 输出 `RV32E SELFTEST PASS`，失败时输出测试编号。
-
-## 验收顺序
-
-1. 用汇编用例检查取指、分支、跳转、字节与半字访问、符号扩展和访存等待。
-2. 用 SPI RAM 模型加载编译好的 C 镜像，自动解码 UART 输出并断言自检通过。
-3. FPGA 接真实 RAM，验证同一镜像和实际装载、总线交接、复位启动。
-4. 按 GF180 `2x2` 构建，检查时序、GDS、Precheck 和门级仿真。根据结果判断是否需要 `3x2`。
-5. 回片后复用同一固件和测试流程，记录实际时钟和波形。
-
-## 当前实现与复现
-
-已实现处理器、SPI RAM 主控、内存映射外设和最小裸机 SDK。UART 复用了工作区的发送模块，源码已放入本项目的 `src` 目录。安装支持 RV32E 的 RISC-V GCC/binutils、Python 3、Make 和 Icarus Verilog 后，在本目录执行 `make test`。可用 `CROSS=/path/to/riscv64-unknown-elf-` 指定编译器前缀。
-
-CPU 冒烟测试和 GCC 自检固件的整机 RTL 仿真已通过。整机测试从 SPI RAM 模型取指并读写数据，通过 UART 解码确认 `RV32E SELFTEST PASS`。这是初步验证，完整指令回归、实际下载器、FPGA 联调和 GF180 面积尚未完成。
-
-Tiny Tapeout 顶层的 `ui_in` 和 `uo_out` 分别是八位 GPIO 输入和输出。双向引脚依次分配为 SPI 片选、时钟、MOSI、MISO、UART TX、停机标志和故障标志，第八脚保留。外部 RAM 片选需要上拉，以便 FPGA 或 ASIC 释放总线时保持未选中。
+Install Make, Icarus Verilog, Python 3 and RV32E-capable RISC-V GCC/binutils.
+Run `make test alu-test`, or set `CROSS` to a custom toolchain prefix.
+See [design and board setup](docs/info.md) for programming and power-cycle
+steps. The [GF26E SPI SRAM instructions](docs/bring-up.md) describe the
+older submitted silicon.

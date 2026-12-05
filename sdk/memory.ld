@@ -1,9 +1,23 @@
 ENTRY(_start)
-MEMORY { RAM (rwx) : ORIGIN = 0, LENGTH = 64K }
+MEMORY {
+    FLASH (rx) : ORIGIN = 0, LENGTH = 16M
+    RAM (rw) : ORIGIN = 0x01000000, LENGTH = 8M
+}
 SECTIONS {
-    .text : { KEEP(*(.text.start)) *(.text .text.*) } > RAM
-    .rodata : { *(.rodata .rodata.* .srodata .srodata.*) } > RAM
-    .data : { *(.data .data.* .sdata .sdata.*) } > RAM
+    .text : { KEEP(*(.text.start)) *(.text .text.*) } > FLASH
+    .rodata : {
+        *(.rodata .rodata.* .srodata .srodata.*)
+        . = ALIGN(4);
+    } > FLASH
+    .data : {
+        . = ALIGN(4);
+        __data_start = .;
+        *(.data .data.* .sdata .sdata.*)
+        . = ALIGN(4);
+        __data_end = .;
+    } > RAM AT> FLASH
+    __data_load = LOADADDR(.data);
+    ASSERT((__data_load & 3) == 0, "Flash data image must be word aligned")
     .bss (NOLOAD) : {
         . = ALIGN(4);
         __bss_start = .;

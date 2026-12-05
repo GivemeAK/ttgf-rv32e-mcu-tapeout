@@ -2,72 +2,143 @@
 `default_nettype none
 
 module soc_tb;
-    // Match the submitted top-level clock and its rounded UART divider.
-    localparam BIT_NS = 8750;
+    localparam BIT_NS = 8625;
     reg clk = 0;
-    always #125 clk = !clk;
-    reg rst_n = 0;
-    reg ena = 0;
+    always #62.5 clk = !clk;
+    reg rst_n = 0, ena = 0;
     wire [7:0] uo_out, uio_out, uio_oe;
-    wire uart_out, ram_cs_n, ram_sck, ram_mosi, ram_drive, halted;
-    reg ram_miso = 0;
-    assign uart_out = uio_out[4];
-    assign halted = uio_out[5];
-    assign ram_drive = &uio_oe[2:0];
-    assign ram_cs_n = uio_oe[0] ? uio_out[0] : 1'b1;
-    assign ram_sck = uio_oe[1] ? uio_out[1] : 1'b0;
-    assign ram_mosi = uio_out[2];
-`ifdef GL_TEST
-    supply1 vdd;
-    supply0 vss;
-`endif
+    wire uart_out = uo_out[4];
+    wire halted = uo_out[5];
+    wire flash_cs_n = uio_oe[0] ? uio_out[0] : 1'b1;
+    wire ram_cs_n = uio_oe[6] ? uio_out[6] : 1'b1;
+    wire sck = uio_oe[3] && uio_out[3];
+    wire [3:0] oe = {uio_oe[5:4], uio_oe[2:1]};
+    wire [3:0] dq = {uio_out[5:4], uio_out[2:1]};
+    reg [3:0] chip_data;
+    reg chip_driving = 0;
+    wire [7:0] uio_in = chip_driving ?
+        {2'b00, chip_data[3:2], 1'b0, chip_data[1:0], 1'b0} : 8'h00;
+
     tt_um_sherlock_rv32e dut (
 `ifdef GL_TEST
-        .VPWR(vdd), .VGND(vss),
+        .VPWR(1'b1), .VGND(1'b0),
 `endif
-        .clk(clk), .rst_n(rst_n), .ena(ena),
-        .ui_in(8'b0), .uo_out(uo_out),
-        .uio_in({4'b0, ram_miso, 3'b0}), .uio_out(uio_out), .uio_oe(uio_oe)
+        .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in(8'b0),
+        .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe)
     );
 
-    reg [7:0] mem [0:65535];
-    reg [7:0] opcode, shift;
-    reg [15:0] pointer;
-    integer bit_count;
-    integer spi_transactions = 0;
-    realtime started_at;
-    always @(negedge ram_cs_n) begin
-        if (rst_n) spi_transactions = spi_transactions + 1;
-        bit_count = 0;
-        opcode = 0;
-        shift = 0;
-        pointer = 0;
+    reg [7:0] flash [0:65535];
+    reg [7:0] ram [0:8191];
+    reg selected_flash;
+    reg [7:0] command;
+    reg [23:0] address;
+    reg [7:0] data_byte;
+    integer edges, header, data_count;
+    integer psram_reset_stage = 0;
+    realtime selected_at, max_ram_select = 0;
+    integer flash_reads = 0, ram_reads = 0, ram_writes = 0;
+    function automatic integer ram_index(input [23:0] a);
+        if (a < 4096) ram_index = {20'd0, a[11:0]};
+        else if (a >= 24'h7ff000 && a < 24'h800000)
+            ram_index = 4096 + {20'd0, a[11:0]};
+        else begin
+            $fatal(1, "Unexpected PSRAM address %h", a);
+            ram_index = 0;
+        end
+    endfunction
+    always @(negedge flash_cs_n or negedge ram_cs_n) begin
+        if (flash_cs_n === ram_cs_n) $fatal(1, "Multiple QSPI devices selected");
+        selected_flash = !flash_cs_n;
+        selected_at = $realtime;
+        edges = 0;
+        address = 0;
+        command = 0;
+        data_byte = 0;
     end
-    always @(posedge ram_sck) begin
-        if (ram_cs_n) $fatal(1, "SPI clock while deselected");
-        shift = {shift[6:0], ram_mosi};
-        bit_count = bit_count + 1;
-        if (bit_count == 8) begin
-            opcode = shift;
-            if (opcode != 8'h02 && opcode != 8'h03) $fatal(1, "Unexpected SPI opcode");
-        end else if (bit_count == 16) pointer[15:8] = shift;
-        else if (bit_count == 24) pointer[7:0] = shift;
-        else if (bit_count > 24 && bit_count % 8 == 0) begin
-            if (opcode == 8'h02) mem[pointer] = shift;
-            pointer = pointer + 1'b1;
+    always @(posedge sck) begin
+        if (uio_oe[7] !== 1'b1 || uio_out[7] !== 1'b1)
+            $fatal(1, "PSRAM B must stay deselected");
+        if (flash_cs_n && ram_cs_n) $fatal(1, "Clock without chip select");
+        if (edges < 8) begin
+            if (oe !== 4'h1) $fatal(1, "Command must use IO0");
+            command = {command[6:0], dq[0]};
+            if (edges == 7) begin
+                case (command)
+                    8'h66, 8'h99: begin
+                        if (selected_flash || (command == 8'h66 ? psram_reset_stage != 0 : psram_reset_stage != 1))
+                            $fatal(1, "Wrong PSRAM reset sequence");
+                        header = 8;
+                        data_count = 0;
+                        psram_reset_stage = psram_reset_stage + 1;
+                    end
+                    8'h6b: begin
+                        if (psram_reset_stage != 2) $fatal(1, "CPU started before PSRAM reset");
+                        if (!selected_flash) $fatal(1, "Flash opcode on RAM");
+                        header = 40;
+                        data_count = 8;
+                        flash_reads = flash_reads + 1;
+                    end
+                    8'heb: begin
+                        if (selected_flash) $fatal(1, "RAM opcode on Flash");
+                        header = 20;
+                        data_count = 8;
+                        ram_reads = ram_reads + 1;
+                    end
+                    8'h38: begin
+                        if (selected_flash) $fatal(1, "Write to Flash");
+                        header = 14;
+                        data_count = 2;
+                        ram_writes = ram_writes + 1;
+                    end
+                    default: $fatal(1, "Unexpected opcode %h", command);
+                endcase
+            end
+        end else if (edges < (selected_flash ? 32 : 14)) begin
+            if (oe !== (selected_flash ? 4'h1 : 4'hf)) $fatal(1, "Wrong address width");
+            address = selected_flash ? {address[22:0], dq[0]} :
+                                       {address[19:0], dq};
+        end else if (edges < header || command != 8'h38) begin
+            if (oe !== 0) $fatal(1, "ASIC drives QSPI during read turnaround");
+        end else begin
+            if (oe !== 4'hf) $fatal(1, "Write must use four data pins");
+            data_byte = {data_byte[3:0], dq};
+            if (edges == header + 1) ram[ram_index(address)] = data_byte;
+        end
+        edges = edges + 1;
+    end
+    integer offset;
+    reg [7:0] outgoing;
+    always @(negedge sck) begin
+        if ((!flash_cs_n || !ram_cs_n) && command != 8'h38 &&
+            edges >= header && edges < header + data_count) begin
+            offset = edges - header;
+            if (selected_flash && (address + offset / 2 >= 65536))
+                $fatal(1, "Unexpected Flash address");
+            outgoing = selected_flash ? flash[address + offset / 2] :
+                                       ram[ram_index(address + offset / 2)];
+            chip_data <= #20 offset[0] ? outgoing[3:0] : outgoing[7:4];
+            chip_driving <= #20 1;
         end
     end
-    always @(negedge ram_sck) begin
-        if (bit_count >= 24 && opcode == 8'h03)
-            ram_miso <= #30 mem[pointer][7 - (bit_count % 8)];
+    always @(posedge flash_cs_n or posedge ram_cs_n) begin
+        if (rst_n && edges > 0 && edges != header + data_count)
+            $fatal(1, "Wrong QSPI edge count: %0d", edges);
+        if (rst_n && edges > 0 && !selected_flash) begin
+            if ($realtime - selected_at > max_ram_select)
+                max_ram_select = $realtime - selected_at;
+            if (max_ram_select > 8000) $fatal(1, "PSRAM CE# exceeded 8 us");
+        end
+        chip_driving <= 0;
     end
+    always @(oe or chip_driving)
+        if (chip_driving && oe != 0) $fatal(1, "QSPI contention");
 
     reg [159:0] output_text = 0;
     integer character_count = 0;
     reg [7:0] character;
     integer bit_index;
     initial begin
-        wait (rst_n);
+        wait (flash_reads == 1);
         forever begin
             @(negedge uart_out);
             #(BIT_NS + BIT_NS/2);
@@ -82,39 +153,37 @@ module soc_tb;
     end
 
     string image;
-    integer i, image_size;
+    integer image_size, i;
     initial begin
-        if (!$value$plusargs("image=%s", image)) $fatal(1, "Missing firmware image");
-        if ($test$plusargs("trace")) begin
-            $dumpfile("build/audit-spi.vcd");
-            $dumpvars(1, soc_tb);
-        end
+        if (!$value$plusargs("image=%s", image)) $fatal(1, "Missing Flash image");
         if (!$value$plusargs("size=%d", image_size) || image_size < 1 || image_size > 65536)
-            $fatal(1, "Invalid firmware size");
-        for (i = 0; i < 65536; i = i + 1) mem[i] = 8'ha7;
-        $readmemh(image, mem, 0, image_size - 1);
+            $fatal(1, "Invalid Flash image size");
+        for (i = 0; i < 65536; i = i + 1) flash[i] = 8'hff;
+        for (i = 0; i < 8192; i = i + 1) ram[i] = 8'ha7;
+        $readmemh(image, flash, 0, image_size - 1);
         repeat (4) @(negedge clk);
-        if (uio_oe !== 0) $fatal(1, "Tile drives pins while deselected");
+        if (uio_oe !== 0) $fatal(1, "Bus driven while deselected");
         ena = 1;
-        repeat (2) @(negedge clk);
-        if (uio_oe !== 8'h70 || ram_drive !== 0)
-            $fatal(1, "SPI outputs enabled during reset");
+        repeat (4) @(negedge clk);
+        if (uio_oe !== 0) $fatal(1, "Bus driven in reset");
         rst_n = 1;
-        started_at = $realtime;
-        #10;
-        if (uio_oe !== 8'h77) $fatal(1, "Wrong pin directions after reset release");
+        repeat (1900) @(negedge clk);
+        if (psram_reset_stage != 0 || flash_reads != 0 || ram_reads != 0 || ram_writes != 0)
+            $fatal(1, "Memory accessed before power-up wait");
         wait (halted);
-        $display("BENCH: %0.0f cycles, %0d SPI transactions",
-                 ($realtime - started_at) / 250.0, spi_transactions);
-        $display("UART: %s", output_text);
-        if (uio_out[6] !== 1'b1 || character_count != 20 ||
+        repeat (2) @(negedge clk);
+        if (uo_out[6] !== 1'b1 || character_count != 20 ||
             output_text !== {"RV32E SELFTEST PASS", 8'h0a})
-            $fatal(1, "Firmware self-test failed");
-        @(negedge clk);
+            $fatal(1, "Bad UART or halt status: %s", output_text);
+        if (flash_reads == 0 || ram_reads == 0 || ram_writes == 0)
+            $fatal(1, "One or more QSPI paths not exercised");
+        $display("QSPI cold boot PASS: %s", output_text);
+        $display("Flash quad reads: %0d; PSRAM quad reads: %0d; PSRAM quad writes: %0d",
+                 flash_reads, ram_reads, ram_writes);
+        $display("Longest PSRAM CE# low pulse: %.3f ns", max_ram_select);
         rst_n = 0;
-        #10;
-        if (uio_oe !== 8'h70) $fatal(1, "SPI outputs retained ownership on reset");
-        $display("MCU SPI RAM / C firmware / UART integration PASS");
+        repeat (2) @(negedge clk);
+        if (uio_oe !== 0) $fatal(1, "Bus not released on reset");
         $finish;
     end
     initial begin
