@@ -20,20 +20,13 @@ module soc_tb;
     wire [7:0] uio_in = chip_driving ?
         {2'b00, chip_data[3:2], 1'b0, chip_data[1:0], 1'b0} : 8'h00;
 
-`ifdef GL_TEST
-    supply1 vdd;
-    supply0 vss;
-`endif
     tt_um_sherlock_rv32e dut (
-`ifdef GL_TEST
-        .VPWR(vdd), .VGND(vss),
-`endif
         .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in({4'b0, uart_rx, 3'b0}),
         .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe)
     );
 
     reg [7:0] flash [0:65535];
-    reg [7:0] ram [0:8191];
+    reg [7:0] ram [0:8388607];
     reg selected_flash;
     reg [7:0] command;
     reg [23:0] address;
@@ -43,14 +36,38 @@ module soc_tb;
     realtime boot_start;
     realtime selected_at, max_ram_select = 0;
     integer flash_reads = 0, ram_reads = 0, ram_writes = 0;
+    integer stress_iteration;
+    integer stress_delay;
+    reg irq_priority_mode;
+    reg uart_stress_mode;
+    integer expected_characters;
+    reg [159:0] expected_text;
+    reg latency_armed = 0;
+    reg previous_rx_available = 0;
+    integer latency_cycle = 0;
+    integer latency_start_cycle = -1;
+    integer measured_uart_latency = -1;
+    integer trace_cycle = 0;
+    always @(negedge rst_n) begin
+        psram_reset_stage = 0;
+        selected_flash = 0;
+        edges = 0;
+        chip_driving = 0;
+    end
     function automatic integer ram_index(input [23:0] a);
-        if (a < 4096) ram_index = {20'd0, a[11:0]};
-        else if (a >= 24'h7ff000 && a < 24'h800000)
-            ram_index = 4096 + {20'd0, a[11:0]};
+        if (a < 24'h800000) ram_index = a;
         else begin
             $fatal(1, "Unexpected PSRAM address %h", a);
             ram_index = 0;
         end
+    endfunction
+    function automatic [31:0] ram_word(input integer a);
+        ram_word = {
+            ram[a + 3],
+            ram[a + 2],
+            ram[a + 1],
+            ram[a + 0]
+        };
     endfunction
     always @(negedge flash_cs_n or negedge ram_cs_n) begin
         if (flash_cs_n === ram_cs_n) $fatal(1, "Multiple QSPI devices selected");
@@ -154,6 +171,15 @@ module soc_tb;
         if ($test$plusargs("irq")) begin
             wait (rst_n && uo_out[0]);
             send_uart(8'h5a);
+        end else if ($test$plusargs("irq-priority")) begin
+            wait (rst_n && uo_out[3:0] == 4'd2);
+            send_uart(8'h5a);
+        end else if ($test$plusargs("uart-stress")) begin
+            wait (rst_n && uo_out[3:0] == 4'd1);
+            for (integer byte_num = 0; byte_num < 6; byte_num = byte_num + 1)
+                send_uart(8'h11 * (byte_num + 1));
+            wait (uo_out[3:0] == 4'd2);
+            send_uart(8'ha5);
         end else if ($test$plusargs("peripherals")) begin
             wait (rst_n);
             #1000;
@@ -161,6 +187,33 @@ module soc_tb;
                 send_uart(8'ha1 + 8'(byte_num));
         end
     end
+
+`ifndef GL_TEST
+    always @(posedge clk) begin
+        latency_cycle = latency_cycle + 1;
+        trace_cycle = trace_cycle + 1;
+        if ($test$plusargs("freertos-trace") && trace_cycle % 50000 == 0)
+            $display(
+                     "rtos trace cycle=%0d pc=%h state=%0d sp=%h tick=%0d mie=%0b sent=%0d recv=%0d done=%0d/%0d failed=%0d tick_count=%0d",
+                     trace_cycle, dut.mcu.core.pc, dut.mcu.core.state,
+                     dut.mcu.core.registers[2], dut.mcu.timer_pending,
+                     dut.mcu.core.global_ie,
+                     ram_word(32'h30),
+                     ram_word(32'h2c),
+                     ram_word(32'h20),
+                     ram_word(32'h10),
+                     ram_word(32'h18),
+                     ram_word(32'h108));
+        if (uart_stress_mode && !latency_armed && uo_out[3:0] == 4'd2)
+            latency_armed = 1;
+        if (latency_armed && dut.mcu.rx_available && !previous_rx_available)
+            latency_start_cycle = latency_cycle;
+        if (latency_start_cycle >= 0 && measured_uart_latency < 0 &&
+            dut.mcu.core.state == 3'd0 && dut.mcu.core.pc == 32'h10)
+            measured_uart_latency = latency_cycle - latency_start_cycle;
+        previous_rx_available <= latency_armed && dut.mcu.rx_available;
+    end
+`endif
 
     reg [159:0] output_text = 0;
     realtime first_uart_edge;
@@ -186,42 +239,118 @@ module soc_tb;
     string image;
     integer image_size, i;
     initial begin
+        irq_priority_mode = $test$plusargs("irq-priority");
+        uart_stress_mode = $test$plusargs("uart-stress");
+        if (irq_priority_mode) begin
+            expected_characters = 18;
+            expected_text = {"IRQ PRIORITY PASS", 8'h0a};
+        end else if (uart_stress_mode) begin
+            expected_characters = 17;
+            expected_text = {"UART STRESS PASS", 8'h0a};
+        end else if ($test$plusargs("freertos")) begin
+            expected_characters = 20;
+            expected_text = {"RV32E FREERTOS PASS", 8'h0a};
+        end else begin
+            expected_characters = 20;
+            expected_text = {"RV32E SELFTEST PASS", 8'h0a};
+        end
+
         if (!$value$plusargs("image=%s", image)) $fatal(1, "Missing Flash image");
         if (!$value$plusargs("size=%d", image_size) || image_size < 1 || image_size > 65536)
             $fatal(1, "Invalid Flash image size");
         for (i = 0; i < 65536; i = i + 1) flash[i] = 8'hff;
-        for (i = 0; i < 8192; i = i + 1) ram[i] = 8'ha7;
+        for (i = 0; i < 8388608; i = i + 1) ram[i] = 8'ha7;
         $readmemh(image, flash, 0, image_size - 1);
         repeat (4) @(negedge clk);
         if (uio_oe !== 0) $fatal(1, "Bus driven while deselected");
         ena = 1;
         repeat (4) @(negedge clk);
         if (uio_oe !== 0) $fatal(1, "Bus driven in reset");
+
+`ifndef GL_TEST
+        if ($test$plusargs("reset-stress")) begin
+            for (stress_iteration = 0; stress_iteration < 32;
+                 stress_iteration = stress_iteration + 1) begin
+                @(negedge clk);
+                rst_n = 1;
+                wait (dut.mcu.memory.state != 3'd0);
+                stress_delay = $urandom_range(0, 12);
+                repeat (stress_delay) @(negedge clk);
+                rst_n = 0;
+                repeat ($urandom_range(1, 4)) @(negedge clk);
+                if (uio_oe !== 0)
+                    $fatal(1, "QSPI pins not released by reset stress %0d",
+                           stress_iteration);
+            end
+            @(negedge clk);
+        end
+`endif
+
         rst_n = 1;
         boot_start = $realtime;
         repeat (1900) @(negedge clk);
         if (psram_reset_stage != 0 || flash_reads != 0 || ram_reads != 0 || ram_writes != 0)
             $fatal(1, "Memory accessed before power-up wait");
+`ifndef GL_TEST
+        if ($test$plusargs("freertos")) begin
+            wait ((uo_out[3:0] & 4'b0011) == 4'b0011);
+            #1;
+            if (uo_out[2] !== 1'b0 || uo_out[3] !== 1'b1 ||
+                uo_out[6] !== 1'b0)
+                $fatal(
+                    1,
+                    "FreeRTOS status failed: gpio=%b fault=%0d pc=%h",
+                    uo_out[3:0],
+                    dut.mcu.core.fault,
+                    dut.mcu.core.pc
+                );
+            $display("RV32E FreeRTOS task, queue, timer, and stack-check PASS");
+            $finish;
+        end
+`endif
         wait (halted);
         $display("Boot to first UART byte: %0.0f cycles", (first_uart_edge - boot_start) / 125.0);
         $display("Boot to halt: %0.0f cycles", ($realtime - boot_start) / 125.0);
         repeat (2) @(negedge clk);
-        if (uo_out[6] !== 1'b1 || character_count != 20 ||
-            output_text !== {"RV32E SELFTEST PASS", 8'h0a})
+        if (uo_out[6] !== 1'b1 || character_count != expected_characters ||
+            output_text !== expected_text)
+`ifdef GL_TEST
             $fatal(1, "Bad UART or halt status: %s", output_text);
+`else
+            $fatal(1,
+                   "Bad UART or halt status: %s fault=%0d halted=%0d pc=%h failed=%02x rx=%02x irqs=%02x",
+                   output_text, uo_out[1], uo_out[5], dut.mcu.core.pc,
+                   ram[0], ram[4], ram[8]);
+`endif
         if (flash_reads == 0 || ram_reads == 0 || ram_writes == 0)
             $fatal(1, "One or more QSPI paths not exercised");
         $display("QSPI cold boot PASS: %s", output_text);
         $display("Flash quad reads: %0d; PSRAM quad reads: %0d; PSRAM quad writes: %0d",
                  flash_reads, ram_reads, ram_writes);
         $display("Longest PSRAM CE# low pulse: %.3f ns", max_ram_select);
+`ifndef GL_TEST
+        if (uart_stress_mode) begin
+            if (measured_uart_latency < 0 || measured_uart_latency > 32)
+                $fatal(1, "UART interrupt latency invalid: %0d cycles",
+                       measured_uart_latency);
+            $display("UART available-to-handler latency: %0d clocks", measured_uart_latency);
+        end
+`endif
         rst_n = 0;
         repeat (2) @(negedge clk);
         if (uio_oe !== 0) $fatal(1, "Bus not released on reset");
         $finish;
     end
     initial begin
-        #100_000_000;
+        if ($test$plusargs("freertos"))
+            #500_000_000;
+        else
+            #100_000_000;
+`ifdef GL_TEST
         $fatal(1, "Firmware simulation timed out");
+`else
+        $fatal(1, "Firmware simulation timed out pc=%h state=%0d fault=%0d",
+               dut.mcu.core.pc, dut.mcu.core.state, dut.mcu.core.fault);
+`endif
     end
 endmodule

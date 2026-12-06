@@ -26,8 +26,9 @@ module qspi_memory (
     wire writing = write_mask != 0;
     // The core holds the aligned address, data and mask stable until ready.
     // SB, SH and SW produce one contiguous run of 1, 2 or 4 enabled lanes.
-    wire [1:0] first_lane = {|write_mask[3:2] && !write_mask[1:0],
-                             !write_mask[0] && !write_mask[2]};
+    wire [1:0] first_lane = write_mask[0] ? 2'd0 :
+                            write_mask[1] ? 2'd1 :
+                            write_mask[2] ? 2'd2 : 2'd3;
     wire [5:0] write_nibbles = (&write_mask) ? 6'd8 :
                                ((&write_mask[3:2]) || (&write_mask[1:0])) ? 6'd4 : 6'd2;
     wire [7:0] write_byte = write_data[{lane, 3'b0} +: 8];

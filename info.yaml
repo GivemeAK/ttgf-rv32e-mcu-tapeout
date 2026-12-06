@@ -1,6 +1,6 @@
 project:
   title: "Rivulet RV32E MCU"
-  author: "Sherlock"
+  author: "Hu Yaozhong"
   discord: ""
   description: "A QSPI-native RV32E MCU with Flash boot, PSRAM, instruction caching, UART, GPIO, machine traps and a bare-metal SDK"
   language: "Verilog"

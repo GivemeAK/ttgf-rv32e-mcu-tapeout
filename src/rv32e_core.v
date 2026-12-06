@@ -77,7 +77,8 @@ module rv32e_core (
     wire take_irq = state == DECODE && vector_armed && global_ie && (take_uart || (timer_irq && timer_ie));
     wire [11:0] csr = instruction[31:20];
     wire csr_instruction = instruction[6:0] == 7'h73 && funct3 != 0;
-    wire csr_write = funct3 == 1 || rs1 != 0;
+    wire csr_immediate = funct3[2];
+    wire csr_write = funct3 == 1 || funct3 == 5 || rs1 != 0;
     wire is_mret = instruction == 32'h30200073;
     wire [31:0] return_pc = {7'b0, saved_pc, 2'b0};
     reg [31:0] csr_value;
@@ -100,8 +101,10 @@ module rv32e_core (
             default: csr_value = 0;
         endcase
     end
-    wire [31:0] csr_new = funct3 == 1 ? a :
-                          funct3 == 2 ? csr_value | a : csr_value & ~a;
+    wire [31:0] csr_source = csr_immediate ? {27'b0, instruction[19:15]} : a;
+    wire [31:0] csr_new = funct3[1:0] == 1 ? csr_source :
+                          funct3[1:0] == 2 ? csr_value | csr_source :
+                          csr_value & ~csr_source;
 
     assign instruction_fetch = state == FETCH;
     assign valid = rst_n && (state == FETCH || state == MEMORY);
@@ -205,12 +208,16 @@ module rv32e_core (
             7'h73: begin
                 if (csr_instruction) begin
                     uses_rd = 1;
-                    uses_rs1 = 1;
+                    uses_rs1 = !csr_immediate;
                     result = csr_value;
-                    if (funct3 > 3) exception = ILLEGAL;
+                    if (!(funct3 == 1 || funct3 == 2 || funct3 == 3 ||
+                          funct3 == 5 || funct3 == 6 || funct3 == 7))
+                        exception = ILLEGAL;
                     case (csr)
                         MSTATUS, MIE: ;
-                        MEPC, MTVEC: if (csr_write && funct3 != 1) exception = ILLEGAL;
+                        MEPC, MTVEC:
+                            if (csr_write && funct3 != 1 && funct3 != 5)
+                                exception = ILLEGAL;
                         MCAUSE, MIP: if (csr_write) exception = ILLEGAL;
                         default: exception = ILLEGAL;
                     endcase
@@ -263,8 +270,8 @@ module rv32e_core (
                 case (csr)
                     MSTATUS: begin global_ie <= csr_new[3]; previous_ie <= csr_new[7]; end
                     MIE: begin uart_ie <= csr_new[11]; timer_ie <= csr_new[7]; end
-                    MTVEC: vector_armed <= a[4];
-                    MEPC: saved_pc <= a[24:2];
+                    MTVEC: vector_armed <= csr_source[4];
+                    MEPC: saved_pc <= csr_source[24:2];
                     default: ;
                 endcase
             end
@@ -292,7 +299,8 @@ module rv32e_core (
                 pc <= TRAP_VECTOR;
                 state <= FETCH;
             end else begin
-                a <= rs1_value;
+                a <= csr_instruction && csr_immediate ?
+                     {27'b0, instruction[19:15]} : rs1_value;
                 b <= rs2_value;
                 operand <= decoded_operand;
                 // The carry crosses the cycle boundary instead of a 32-bit adder.
@@ -341,4 +349,15 @@ module rv32e_core (
             default: state <= HALT;
         endcase
     end
+
+`ifdef FORMAL
+    always @(posedge clk) begin
+        if (rst_n) begin
+            assert (registers[0] == 32'b0);
+            assert (state <= DECODE);
+            assert (!writeback_enable[0]);
+            assert (!cause_timer || cause_async);
+        end
+    end
+`endif
 endmodule

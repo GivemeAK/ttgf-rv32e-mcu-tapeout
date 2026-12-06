@@ -25,6 +25,13 @@ SECTIONS {
         . = ALIGN(4);
         __bss_end = .;
     } > RAM
+    .noinit (NOLOAD) : {
+        . = ALIGN(8);
+        __noinit_start = .;
+        KEEP(*(.noinit .noinit.*))
+        . = ALIGN(8);
+        __noinit_end = .;
+    } > RAM
     __stack_top = ORIGIN(RAM) + LENGTH(RAM);
-    ASSERT(__bss_end <= __stack_top - 1024, "Firmware leaves less than 1 KiB for stack")
+    ASSERT(__noinit_end <= __stack_top - 1024, "Firmware leaves less than 1 KiB for stack")
 }

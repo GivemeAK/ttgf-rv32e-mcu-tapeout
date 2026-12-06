@@ -32,6 +32,10 @@ Run `make test alu-test`, or set `CROSS` to a custom toolchain prefix.
 Run `make irq-test` for the preemptive dual-task timer, UART, and `ecall`
 regression.
 Run `make perf-test` to build the same self-test with `-O2 -funroll-loops`.
+Run `make formal-test random-diff-test qspi-stress-test uart-rx-test` for
+the bounded formal, randomized ISA, QSPI and UART stress suites.
+Run `make freertos-test` to build and run the pinned FreeRTOS V11.3.3
+producer/consumer, timer-tick and stack-painting regression.
 See [design and board setup](docs/info.md) for programming and power-cycle
 steps. The [GF26E QSPI Pmod bring-up guide](docs/bring-up.md) covers the
 current Flash/PSRAM pinout and shared-bus handoff. The

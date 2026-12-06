@@ -23,8 +23,20 @@ jobs:
       - name: Run core and ALU regressions
         run: make -B core-test alu-test
 
+      - name: Run bounded formal checks
+        run: make -B formal-test
+
+      - name: Run randomized ISA differential tests
+        run: make -B random-diff-test
+
+      - name: Run UART FIFO, QSPI boundary, and reset stress tests
+        run: make -B uart-rx-test qspi-stress-test reset-stress-test irq-boundary-test csr-immediate-test
+
       - name: Run bare-metal and peripheral regressions
         run: make -B test peripheral-test perf-test
 
       - name: Run timer, UART and context-switch regression
-        run: make -B irq-test
+        run: make -B irq-test irq-priority-test uart-stress-test
+
+      - name: Run official FreeRTOS RV32E port stress
+        run: make freertos-test
