@@ -1,0 +1,30 @@
+name: test
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  functional:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install simulators and RV32E toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc-riscv64-unknown-elf \
+            iverilog \
+            make \
+            python3
+
+      - name: Run core and ALU regressions
+        run: make -B core-test alu-test
+
+      - name: Run bare-metal and peripheral regressions
+        run: make -B test peripheral-test perf-test
+
+      - name: Run timer, UART and context-switch regression
+        run: make -B irq-test

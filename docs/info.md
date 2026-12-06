@@ -15,11 +15,27 @@ The SDK can use the following additional registers:
 | `0x10000008` | Read and consume the oldest UART RX byte. Poll status before reading. |
 | `0x1000000c` | UART status: bit 0 available, bit 1 overrun. Write bit 1 as a word to clear overrun. |
 | `0x10000020` | Read the free-running 32-bit cycle counter. At 8 MHz, 8000 cycles equal 1 ms. |
+| `0x10000028` | Write any word to acknowledge the pending periodic machine-timer interrupt. |
 
 Run `make peripheral-test` for the UART FIFO and cycle counter regression.
 
+The core exposes a compact machine-mode trap interface:
+
+| CSR | Supported behavior |
+|---|---|
+| `mstatus` | Global interrupt enable in bit 3 and previous enable in bit 7 |
+| `mie` | Timer interrupt in bit 7 and UART interrupt in bit 11 |
+| `mtvec` | Fixed trap vector at `0x10` |
+| `mepc` | Saved return PC |
+| `mcause` | `0x80000007` timer, `0x8000000b` UART, or 11 for `ecall` |
+| `mip` | Pending timer and UART interrupt bits |
+
+The test ROM uses timer interrupts and `ecall` to switch between two stacks
+and task PCs. Run `make irq-test` to exercise timer delivery, UART interrupt
+delivery, context switching, and `mret`.
+
 At an 8 MHz project clock the controller supplies 4 MHz SCK. Flash reads use
-6Bh (1-1-4) with eight dummy clocks. PSRAM uses EBh and 38h (1-4-4), retaining
+EBh (1-4-4) with mode byte FFh and four dummy clocks. PSRAM uses EBh and 38h (1-4-4), retaining
 SPI command mode. A startup delay of 256 us precedes PSRAM reset-enable
 and reset (66h, 99h). Flash must have QE enabled as on the official Pmod.
 The SDK copies initialized data from Flash to PSRAM and clears BSS at boot.

@@ -1,39 +1,59 @@
 # GF26E board bring-up
 
-This procedure is for the submitted RV32E MCU revision `6efb5d8`. It requires
-a 23LC512-compatible single-SPI SRAM and a host with access to the Tiny
-Tapeout reset control and bidirectional pins. Confirm the delivered board
-revision and its Pmod pinout before wiring. The Tiny Tapeout QSPI Flash/PSRAM
-Pmod has different memory and routing from this design.
+This procedure targets Rivulet as submitted for GF26E. It requires the
+official Tiny Tapeout QSPI Flash/PSRAM Pmod with a W25Q128JV-compatible
+16 MiB Flash and an APS6404L-compatible PSRAM. Do not substitute the
+23LC512 single-SPI SRAM used by the earlier prototype.
 
-| ASIC logical signal | External connection |
+Confirm the delivered board revision and continuity before applying power.
+The board must use 3.3 V logic and provide an 8 MHz project clock.
+
+| ASIC signal | External connection |
 |---|---|
-| `uio[0]` | SRAM active-low CS with pull-up |
-| `uio[1]` | SRAM SCK |
-| `uio[2]` | SRAM SI |
-| `uio[3]` | SRAM SO |
-| `uio[4]` | Logic-level UART receiver or analyzer |
-| `uio[5]` | HALTED status |
-| `uio[6]` | Nonzero stop reason, including intentional EBREAK |
+| `clk` | 8 MHz project clock |
+| `rst_n` | Active-low Tiny Tapeout reset |
+| `ena` | Tiny Tapeout design enable |
+| `uio[0]` | Flash active-low CS |
+| `uio[1]` | QSPI IO0 |
+| `uio[2]` | QSPI IO1 |
+| `uio[3]` | 4 MHz QSPI SCK |
+| `uio[4]` | QSPI IO2 |
+| `uio[5]` | QSPI IO3 |
+| `uio[6]` | PSRAM A active-low CS |
+| `uio[7]` | PSRAM B active-low CS, held high |
+| `ui[3]` | UART RX, host TX to ASIC |
+| `uo[4]` | UART TX, ASIC to host RX |
+| `uo[5]` | HALTED status |
+| `uo[6]` | Any nonzero stop reason |
 
-1. Power the SRAM at the confirmed interface voltage, use a common ground,
-   and wire the device's remaining pins according to its datasheet.
-2. Select the MCU macro. Enable the 4 MHz ASIC clock and keep reset low for
-   several clock edges before the host takes ownership of SPI. Keep the host
-   pins attached to UART and status outputs in input mode.
-3. Use SPI mode 0 to set the SRAM mode register to sequential mode. Read the
-   mode register back. Write `build/selftest.bin` at address zero and read
-   it back byte-for-byte while the ASIC is still held in reset.
-4. Raise CS, switch the host's CS, SCK and MOSI pins to high impedance, then
-   release ASIC reset. The first ASIC transaction should be a READ from
-   address zero. Keep the host from driving those pins while the ASIC runs.
-5. Capture UART at 115200 baud, 8N1. The expected line is
-   `RV32E SELFTEST PASS`. HALTED and the nonzero-stop flag then assert due
-   to the intentional EBREAK. Require the full UART line to declare success.
+The UART is compiled for 115200 baud, 8N1. It is a synthesis parameter,
+not a runtime-configurable register in this revision.
 
-Board connection and bus handoff have not yet been exercised on physical
-hardware. Save the first SPI transaction and UART output for diagnosis.
+1. Keep the ASIC disabled and in reset. The host may then drive the shared
+   QSPI pins without contention.
+2. Use the host to verify both memory devices are present. Confirm that the
+   Flash is a W25Q128JV-class device, enable its QE status bit, and verify
+   the first APS6404L PSRAM responds at the expected voltage.
+3. Program `build/selftest.bin` at Flash address zero and read it back
+   byte-for-byte.
+4. Check with a meter or scope that the QSPI Pmod is powered, shares ground,
+   and has pull-ups on the four QSPI data lines and the Flash CS line.
+5. Put the host's Flash CS, SCK and all four data pins in high impedance.
+   Enable the ASIC, keep reset low for several clock edges, then release
+   reset. Do not drive the shared QSPI bus while the MCU owns it.
+6. The first ASIC activity should be the PSRAM reset sequence, followed by
+   QSPI instruction fetches from Flash.
+7. Capture `uo[4]` at 115200 baud, 8N1. Success requires the complete text
+   `RV32E SELFTEST PASS\n`. HALTED and the nonzero-stop flag then assert
+   because the firmware ends with an intentional EBREAK.
 
-References: [23LC512 datasheet](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/20005155B.pdf),
-[ETR board guide](https://www.tinytapeout.com/guides/get-started-demoboard-etr/),
-and [official QSPI Pmod routing](https://www.tinytapeout.com/guides/configure-flash-qspi-pmod/).
+If the design halts immediately, verify Flash offset zero, the Flash QE bit,
+Pmod part numbers, power sequencing, reset polarity and shared-bus
+contention. Record the first QSPI transaction, the longest PSRAM CS-low
+pulse and the complete UART waveform for diagnosis.
+
+The RTL and post-layout gate-level regressions pass, but the physical ASIC
+and delivered Pmod combination cannot be exercised until silicon arrives.
+
+References: [official QSPI Pmod guide](https://www.tinytapeout.com/guides/configure-flash-qspi-pmod/)
+and [Tiny Tapeout demo board guide](https://www.tinytapeout.com/guides/get-started-demoboard-etr/).

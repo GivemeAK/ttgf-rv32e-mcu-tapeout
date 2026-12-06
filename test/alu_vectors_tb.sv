@@ -14,7 +14,7 @@ module alu_vectors_tb;
     reg [31:0] program_words [0:3074];
     reg [31:0] expected [0:1279];
     wire [31:0] read_data = addr < 12300 ? program_words[addr[13:2]] : 32'b0;
-    rv32e_core dut (.instruction_fetch(), .*);
+    rv32e_core dut (.instruction_fetch(), .timer_irq(1'b0), .uart_irq(1'b0), .*);
 
     integer seen = 0;
     always @(posedge clk) if (valid && write_mask != 0) begin

@@ -18,7 +18,7 @@ module rv32e_mcu #(
     wire [31:0] addr, write_data, read_data;
     wire [3:0] write_mask;
     // Give both memories time to power up before the first fetch.
-    reg [11:0] powerup;
+    reg power_ready;
     wire memory_initialized;
     wire core_reset_n = rst_n && memory_initialized;
     wire flash_selected = addr[31:24] == 8'h00;
@@ -31,23 +31,23 @@ module rv32e_mcu #(
     wire gpio_out_selected = addr == 32'h10000010;
     wire gpio_in_selected = addr == 32'h10000014;
     wire counter_selected = addr == 32'h10000020;
-    wire spi_counter_selected = addr == 32'h10000024;
     wire rx_data_selected = addr == 32'h10000008;
     wire rx_status_selected = addr == 32'h1000000c;
     wire reading = write_mask == 0;
     wire word_write = write_mask == 4'b1111;
     wire uart_busy, rx_available, rx_overrun;
     wire [7:0] rx_data;
+    wire tick_ack_selected = addr == 32'h10000028;
+    reg timer_pending;
     wire uart_write = uart_data_selected && write_mask[0];
     reg [31:0] counter;
-    reg [31:0] spi_counter;
-    reg previous_cs_n;
 
     assign ready = valid && (memory_selected ? ram_ready : !(uart_write && uart_busy));
     assign error = valid && !(memory_selected || gpio_out_selected ||
                              (uart_data_selected && write_mask == 4'b0001) ||
+                             (tick_ack_selected && word_write) ||
                              (reading && (uart_status_selected || gpio_in_selected ||
-                                          counter_selected || spi_counter_selected || rx_data_selected)) ||
+                                          counter_selected || rx_data_selected)) ||
                              ((reading || word_write) && rx_status_selected));
     assign read_data = memory_selected ? ram_data :
                        rx_data_selected ? {24'b0, rx_data} :
@@ -55,12 +55,12 @@ module rv32e_mcu #(
                        uart_status_selected ? {31'b0, !uart_busy} :
                        gpio_in_selected ? {24'b0, gpio_in} :
                        gpio_out_selected ? {24'b0, gpio_out} :
-                       spi_counter_selected ? spi_counter : counter;
+                       counter;
 
-    rv32e_core core (.rst_n(core_reset_n), .*);
+    rv32e_core core (.rst_n(core_reset_n), .timer_irq(timer_pending), .uart_irq(rx_available), .*);
     qspi_memory memory (
         .clk(clk), .rst_n(rst_n), .valid(valid && memory_selected),
-        .power_ready(powerup[11]), .initialized(memory_initialized),
+        .power_ready(power_ready), .initialized(memory_initialized),
         .flash(flash_selected), .instruction_fetch(instruction_fetch), .addr(flash_selected ? addr[23:0] : {1'b0, addr[22:0]}),
         .write_data(write_data), .write_mask(write_mask),
         .ready(ram_ready), .read_data(ram_data), .flash_cs_n(flash_cs_n),
@@ -79,17 +79,15 @@ module rv32e_mcu #(
     wire [31:0] next_counter = counter + 1'b1;
     always @(posedge clk) begin
         if (!rst_n) begin
-            powerup <= 0;
+            power_ready <= 0;
+            timer_pending <= 0;
             counter <= 0;
-            spi_counter <= 0;
-            previous_cs_n <= 1'b1;
             gpio_out <= 0;
         end else begin
-            if (!powerup[11]) powerup <= powerup + 1'b1;
+            power_ready <= power_ready || next_counter[11];
             counter <= next_counter;
-            previous_cs_n <= ram_cs_n && flash_cs_n;
-            if (previous_cs_n && !(ram_cs_n && flash_cs_n))
-                spi_counter <= spi_counter + 1'b1;
+            if (&counter[15:0]) timer_pending <= 1;
+            else if (ready && tick_ack_selected && word_write) timer_pending <= 0;
             if (ready && gpio_out_selected && write_mask[0])
                 gpio_out <= write_data[7:0];
         end

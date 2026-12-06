@@ -19,6 +19,29 @@ static void uart_write(const char *message)
 }
 
 #ifdef PERIPHERAL_SELFTEST
+static int test_psram_store_lanes(void)
+{
+    static volatile union {
+        uint32_t word;
+        uint16_t half[2];
+        uint8_t byte[4];
+    } value;
+
+    value.word = 0x44332211;
+    value.byte[0] = 0xa0;
+    if (value.word != 0x443322a0) return 0;
+    value.byte[1] = 0xb1;
+    if (value.word != 0x4433b1a0) return 0;
+    value.byte[2] = 0xc2;
+    if (value.word != 0x44c2b1a0) return 0;
+    value.byte[3] = 0xd3;
+    if (value.word != 0xd3c2b1a0) return 0;
+    value.half[0] = 0x5678;
+    if (value.word != 0xd3c25678) return 0;
+    value.half[1] = 0xabcd;
+    return value.word == 0xabcd5678;
+}
+
 static int test_peripherals(void)
 {
     volatile uint32_t *rx = (void *)0x10000008;
@@ -50,7 +73,7 @@ int main(void)
         return 1;
     }
 #ifdef PERIPHERAL_SELFTEST
-    if (!test_peripherals()) {
+    if (!test_peripherals() || !test_psram_store_lanes()) {
         uart_write("RV32E SELFTEST FAIL\n");
         return 1;
     }

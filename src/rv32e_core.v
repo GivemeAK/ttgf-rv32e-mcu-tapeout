@@ -2,7 +2,7 @@
 
 module rv32e_core (
     input wire clk,
-    input wire rst_n,
+    input wire rst_n, timer_irq, uart_irq,
     // A request stays stable until ready. Reads return an aligned little-endian word.
     output wire valid,
     output wire instruction_fetch,
@@ -64,6 +64,44 @@ module rv32e_core (
     wire subtract = instruction[5] && instruction[30];
     wire [31:0] add_rhs = decoded_operand ^ {32{subtract}};
     wire [15:0] add_high = a[31:16] + add_rhs_high + {15'b0, add_low[16]};
+
+    localparam [31:0] TRAP_VECTOR = 32'h10;
+    localparam [11:0] MSTATUS = 12'h300, MIE = 12'h304, MTVEC = 12'h305,
+                      MEPC = 12'h341, MCAUSE = 12'h342, MIP = 12'h344;
+    // Only Flash and PSRAM contain executable addresses; instructions are word aligned.
+    reg [24:2] saved_pc;
+    reg vector_armed;
+    reg global_ie, previous_ie, timer_ie, uart_ie;
+    reg cause_async, cause_timer;
+    wire take_uart = uart_irq && uart_ie;
+    wire take_irq = state == DECODE && vector_armed && global_ie && (take_uart || (timer_irq && timer_ie));
+    wire [11:0] csr = instruction[31:20];
+    wire csr_instruction = instruction[6:0] == 7'h73 && funct3 != 0;
+    wire csr_write = funct3 == 1 || rs1 != 0;
+    wire is_mret = instruction == 32'h30200073;
+    wire [31:0] return_pc = {7'b0, saved_pc, 2'b0};
+    reg [31:0] csr_value;
+    always @* begin
+        csr_value = 0;
+        case (csr)
+            MSTATUS: begin
+                csr_value[12:11] = 2'b11;
+                csr_value[7] = previous_ie;
+                csr_value[3] = global_ie;
+            end
+            MIE: begin csr_value[11] = uart_ie; csr_value[7] = timer_ie; end
+            MTVEC: csr_value = vector_armed ? TRAP_VECTOR : 0;
+            MEPC: csr_value = return_pc;
+            MCAUSE: begin
+                csr_value[31] = cause_async;
+                csr_value[3:0] = cause_timer ? 4'd7 : 4'd11;
+            end
+            MIP: begin csr_value[11] = uart_irq; csr_value[7] = timer_irq; end
+            default: csr_value = 0;
+        endcase
+    end
+    wire [31:0] csr_new = funct3 == 1 ? a :
+                          funct3 == 2 ? csr_value | a : csr_value & ~a;
 
     assign instruction_fetch = state == FETCH;
     assign valid = rst_n && (state == FETCH || state == MEMORY);
@@ -165,11 +203,21 @@ module rv32e_core (
             // The bus completes each transaction before another can begin.
             7'h0f: if (funct3 != 0) exception = ILLEGAL;
             7'h73: begin
-                case (instruction)
-                    32'h00000073: exception = ECALL;
-                    32'h00100073: exception = BREAKPOINT;
-                    default: exception = ILLEGAL;
-                endcase
+                if (csr_instruction) begin
+                    uses_rd = 1;
+                    uses_rs1 = 1;
+                    result = csr_value;
+                    if (funct3 > 3) exception = ILLEGAL;
+                    case (csr)
+                        MSTATUS, MIE: ;
+                        MEPC, MTVEC: if (csr_write && funct3 != 1) exception = ILLEGAL;
+                        MCAUSE, MIP: if (csr_write) exception = ILLEGAL;
+                        default: exception = ILLEGAL;
+                    endcase
+                end else if (is_mret) next_pc = return_pc;
+                else if (instruction == 32'h00000073) exception = ECALL;
+                else if (instruction == 32'h00100073) exception = BREAKPOINT;
+                else exception = ILLEGAL;
             end
             default: exception = ILLEGAL;
         endcase
@@ -190,6 +238,39 @@ module rv32e_core (
         endcase
     end
 
+    wire take_ecall = state == EXECUTE && vector_armed && exception == ECALL;
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            vector_armed <= 0;
+            global_ie <= 0;
+            previous_ie <= 0;
+            timer_ie <= 0;
+            uart_ie <= 0;
+            saved_pc <= 0;
+            cause_async <= 0;
+            cause_timer <= 0;
+        end else if (take_irq || take_ecall) begin
+            saved_pc <= pc[24:2];
+            previous_ie <= global_ie;
+            global_ie <= 0;
+            cause_async <= take_irq;
+            cause_timer <= take_irq && !take_uart;
+        end else if (state == EXECUTE && exception == 0) begin
+            if (is_mret) begin
+                global_ie <= previous_ie;
+                previous_ie <= 1;
+            end else if (csr_instruction && csr_write) begin
+                case (csr)
+                    MSTATUS: begin global_ie <= csr_new[3]; previous_ie <= csr_new[7]; end
+                    MIE: begin uart_ie <= csr_new[11]; timer_ie <= csr_new[7]; end
+                    MTVEC: vector_armed <= a[4];
+                    MEPC: saved_pc <= a[24:2];
+                    default: ;
+                endcase
+            end
+        end
+    end
+
     always @(posedge clk) begin
         writeback_enable <= 0;
         if (!rst_n) begin
@@ -206,7 +287,11 @@ module rv32e_core (
                     state <= DECODE;
                 end
             end
-            DECODE: begin
+            // At DECODE the fetch has completed and no data request is in flight.
+            DECODE: if (take_irq) begin
+                pc <= TRAP_VECTOR;
+                state <= FETCH;
+            end else begin
                 a <= rs1_value;
                 b <= rs2_value;
                 operand <= decoded_operand;
@@ -217,7 +302,10 @@ module rv32e_core (
                 state <= EXECUTE;
             end
             EXECUTE: begin
-                if (exception != 0) begin
+                if (take_ecall) begin
+                    pc <= TRAP_VECTOR;
+                    state <= FETCH;
+                end else if (exception != 0) begin
                     fault <= exception;
                     state <= HALT;
                 end else if (access_memory) begin

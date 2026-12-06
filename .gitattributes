@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+*.bit binary
+*.bin binary
+*.fs binary
+*.zip binary
+*.7z binary
+*.exe binary
+*.tgz binary

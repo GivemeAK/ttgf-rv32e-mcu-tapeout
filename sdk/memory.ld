@@ -4,7 +4,7 @@ MEMORY {
     RAM (rw) : ORIGIN = 0x01000000, LENGTH = 8M
 }
 SECTIONS {
-    .text : { KEEP(*(.text.start)) *(.text .text.*) } > FLASH
+    .text : { KEEP(*(.text.vectors)) KEEP(*(.text.start)) *(.text .text.*) } > FLASH
     .rodata : {
         *(.rodata .rodata.* .srodata .srodata.*)
         . = ALIGN(4);

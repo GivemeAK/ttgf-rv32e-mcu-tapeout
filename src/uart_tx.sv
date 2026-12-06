@@ -15,7 +15,8 @@ module uart_tx #(
 
     localparam integer BAUD_DIV = (CLK_HZ + (BAUD / 2)) / BAUD;
 
-    reg [15:0] baud_count;
+    localparam integer COUNT_WIDTH = (BAUD_DIV > 1) ? $clog2(BAUD_DIV) : 1;
+    reg [COUNT_WIDTH-1:0] baud_count;
     reg [3:0]  bit_index;
     reg [9:0]  frame;
 
@@ -24,7 +25,7 @@ module uart_tx #(
             tx <= 1'b1;
             busy <= 1'b0;
             done <= 1'b0;
-            baud_count <= 16'd0;
+            baud_count <= 0;
             bit_index <= 4'd0;
             frame <= 10'h3ff;
         end else begin
@@ -36,11 +37,11 @@ module uart_tx #(
                     frame <= {1'b1, data, 1'b0};
                     tx <= 1'b0;
                     busy <= 1'b1;
-                    baud_count <= 16'd0;
+                    baud_count <= 0;
                     bit_index <= 4'd0;
                 end
             end else if (baud_count == (BAUD_DIV - 1)) begin
-                baud_count <= 16'd0;
+                baud_count <= 0;
                 if (bit_index == 4'd9) begin
                     tx <= 1'b1;
                     busy <= 1'b0;

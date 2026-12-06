@@ -77,18 +77,12 @@ module soc_tb;
                         data_count = 0;
                         psram_reset_stage = psram_reset_stage + 1;
                     end
-                    8'h6b: begin
-                        if (psram_reset_stage != 2) $fatal(1, "CPU started before PSRAM reset");
-                        if (!selected_flash) $fatal(1, "Flash opcode on RAM");
-                        header = 40;
-                        data_count = 16;
-                        flash_reads = flash_reads + 1;
-                    end
                     8'heb: begin
-                        if (selected_flash) $fatal(1, "RAM opcode on Flash");
+                        if (psram_reset_stage != 2) $fatal(1, "Read before PSRAM reset");
                         header = 20;
-                        data_count = 8;
-                        ram_reads = ram_reads + 1;
+                        data_count = selected_flash ? 16 : 8;
+                        if (selected_flash) flash_reads = flash_reads + 1;
+                        else ram_reads = ram_reads + 1;
                     end
                     8'h38: begin
                         if (selected_flash) $fatal(1, "Write to Flash");
@@ -99,10 +93,11 @@ module soc_tb;
                     default: $fatal(1, "Unexpected opcode %h", command);
                 endcase
             end
-        end else if (edges < (selected_flash ? 32 : 14)) begin
-            if (oe !== (selected_flash ? 4'h1 : 4'hf)) $fatal(1, "Wrong address width");
-            address = selected_flash ? {address[22:0], dq[0]} :
-                                       {address[19:0], dq};
+        end else if (edges < 14) begin
+            if (oe !== 4'hf) $fatal(1, "Address must use all four data pins");
+            address = {address[19:0], dq};
+        end else if (selected_flash && edges < 16) begin
+            if (oe !== 4'hf || dq !== 4'hf) $fatal(1, "Expected Flash mode FFh");
         end else if (edges < header || command != 8'h38) begin
             if (oe !== 0) $fatal(1, "ASIC drives QSPI during read turnaround");
         end else begin
@@ -156,7 +151,10 @@ module soc_tb;
     endtask
 
     initial begin
-        if ($test$plusargs("peripherals")) begin
+        if ($test$plusargs("irq")) begin
+            wait (rst_n && uo_out[0]);
+            send_uart(8'h5a);
+        end else if ($test$plusargs("peripherals")) begin
             wait (rst_n);
             #1000;
             for (integer byte_num = 0; byte_num < 5; byte_num = byte_num + 1)
