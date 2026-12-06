@@ -2,8 +2,8 @@
 
 This revision targets the Tiny Tapeout QSPI Pmod. The multicycle RV32E
 executes directly from the W25Q128JV Flash. The first APS6404L PSRAM provides
-stack and writable data. The second PSRAM remains deselected. A 16-byte instruction cache holds two
-aligned 8-byte Flash lines. Flash data loads bypass it. The PSRAM controller
+stack and writable data. The second PSRAM remains deselected. An 8-byte instruction buffer holds one
+aligned pair of 32-bit Flash instructions. Flash data loads bypass it. The PSRAM controller
 merges consecutive enabled bytes within each CPU write into one transaction.
 
 UART RX is on `ui[3]` and TX is on `uo[4]`, both at 115200 baud (8N1).

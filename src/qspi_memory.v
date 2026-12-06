@@ -20,7 +20,7 @@ module qspi_memory (
     reg reset_enabled;
     reg [5:0] left;
     reg [7:0] command;
-    reg [23:0] address_shift, transaction_address;
+    reg [23:0] address_shift;
     reg [31:0] rx;
     reg [7:0] tx;
     reg [3:0] pending;
@@ -34,11 +34,11 @@ module qspi_memory (
                                (&remaining_lanes[1:0]) ? 6'd4 : 6'd2;
     reg [5:0] burst_nibbles;
     reg filling;
-    reg [1:0] line_valid;
-    reg [19:0] line_tag [0:1];
-    reg [31:0] line_word [0:3];
+    reg line_valid;
+    reg [20:0] line_tag;
+    reg [31:0] line_word [0:1];
     wire fetch = instruction_fetch && flash;
-    wire hit = fetch && line_valid[addr[3]] && line_tag[addr[3]] == addr[23:4];
+    wire hit = fetch && line_valid && line_tag == addr[23:3];
     wire [31:0] received_word = {rx[7:0], rx[15:8], rx[23:16], rx[31:24]};
     wire [1:0] next_lane = lane + 1'b1;
 
@@ -46,7 +46,7 @@ module qspi_memory (
                     state == ADDRESS ? (flash ? {3'b0, address_shift[23]} : address_shift[23:20]) :
                     state == DATA ? tx[7:4] : 4'b0;
     assign ready = state == DONE || (state == IDLE && hit && initialized);
-    assign read_data = fetch ? line_word[addr[3:2]] : received_word;
+    assign read_data = fetch ? line_word[addr[2]] : received_word;
 
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -82,10 +82,10 @@ module qspi_memory (
                     flash_cs_n <= !flash;
                     ram_cs_n <= flash;
                     command <= flash ? 8'h6b : 8'heb;
-                    transaction_address <= fetch ? {addr[23:3], 3'b0} : addr;
+                    address_shift <= fetch ? {addr[23:3], 3'b0} : addr;
                     if (fetch) begin
-                        line_valid[addr[3]] <= 0;
-                        line_tag[addr[3]] <= addr[23:4];
+                        line_valid <= 0;
+                        line_tag <= addr[23:3];
                     end
                     dq_oe <= 4'h1;
                     left <= 8;
@@ -99,7 +99,7 @@ module qspi_memory (
                         burst_nibbles <= write_nibbles;
                         ram_cs_n <= 0;
                         command <= 8'h38;
-                        transaction_address <= byte_address;
+                        address_shift <= byte_address;
                         tx <= write_byte;
                         dq_oe <= 4'h1;
                         left <= 8;
@@ -125,8 +125,8 @@ module qspi_memory (
                                 tx <= write_data[{next_lane, 3'b0} +: 8];
                             end else tx <= {tx[3:0], 4'b0};
                             if (filling && left[2:0] == 3'd1) begin
-                                line_word[{addr[3], ~left[3]}] <= received_word;
-                                if (left == 1) line_valid[addr[3]] <= 1;
+                                line_word[~left[3]] <= received_word;
+                                if (left == 1) line_valid <= 1;
                             end
                         end
                         default: ;
@@ -134,7 +134,6 @@ module qspi_memory (
                     if (left == 1) case (state)
                         CMD: if (!initialized) state <= STOP;
                         else begin
-                            address_shift <= transaction_address;
                             dq_oe <= flash ? 4'h1 : 4'hf;
                             left <= flash ? 24 : 6;
                             state <= ADDRESS;
