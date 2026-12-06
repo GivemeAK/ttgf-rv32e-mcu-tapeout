@@ -94,7 +94,9 @@ $(FREERTOS_DIR)/include/FreeRTOS.h:
 	git clone --depth 1 --branch $(FREERTOS_TAG) \
 		https://github.com/FreeRTOS/FreeRTOS-Kernel.git $(FREERTOS_DIR)
 
-$(BUILD)/freertos-portasm.o: $(FREERTOS_DIR)/portable/GCC/RISC-V/portASM.S | $(BUILD)
+$(BUILD)/freertos-portasm.o: \
+		$(FREERTOS_DIR)/include/FreeRTOS.h \
+		$(FREERTOS_DIR)/portable/GCC/RISC-V/portASM.S | $(BUILD)
 	# The upstream RV32E macro still names t3 while restoring mstatus.
 	$(CROSS)gcc $(FREERTOS_ARCH) -D__riscv_32e=1 -Dt3=t0 \
 		-I$(FREERTOS_DIR)/include \
