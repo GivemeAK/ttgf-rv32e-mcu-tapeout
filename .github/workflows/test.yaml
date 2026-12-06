@@ -18,7 +18,8 @@ jobs:
             gcc-riscv64-unknown-elf \
             iverilog \
             make \
-            python3
+            python3 \
+            yosys
 
       - name: Run core and ALU regressions
         run: make -B core-test alu-test
