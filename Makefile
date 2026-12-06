@@ -99,10 +99,11 @@ $(BUILD)/freertos-portasm.o: \
 		$(FREERTOS_DIR)/portable/GCC/RISC-V/portASM.S | $(BUILD)
 	# The upstream RV32E macro still names t3 while restoring mstatus.
 	$(CROSS)gcc $(FREERTOS_ARCH) -D__riscv_32e=1 -Dt3=t0 \
+		-Itest/freertos \
 		-I$(FREERTOS_DIR)/include \
 		-I$(FREERTOS_DIR)/portable/GCC/RISC-V \
 		-I$(FREERTOS_DIR)/portable/GCC/RISC-V/chip_specific_extensions/RISCV_no_extensions \
-		-c $< -o $@
+		-c $(FREERTOS_DIR)/portable/GCC/RISC-V/portASM.S -o $@
 
 $(BUILD)/freertos.elf: \
 		test/freertos/start.S test/freertos/main.c test/freertos/runtime.c \
