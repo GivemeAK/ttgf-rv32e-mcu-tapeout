@@ -1,8 +1,8 @@
 project:
-  title: "RV32E MCU for QSPI Pmod"
+  title: "Rivulet RV32E MCU"
   author: "Sherlock"
   discord: ""
-  description: "Multicycle RV32E core with QSPI Flash and PSRAM, UART, GPIO and a cycle counter"
+  description: "A QSPI-native RV32E MCU with Flash boot, PSRAM, instruction caching, UART, GPIO and a bare-metal SDK"
   language: "Verilog"
   clock_hz: 8000000
   tiles: "3x2"

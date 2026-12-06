@@ -34,11 +34,12 @@ module qspi_memory (
                                (&remaining_lanes[1:0]) ? 6'd4 : 6'd2;
     reg [5:0] burst_nibbles;
     reg filling;
-    reg line_valid;
-    reg [20:0] line_tag;
-    reg [31:0] line_word [0:1];
+    reg [1:0] line_valid;
+    reg [19:0] line_tag [0:1];
+    reg [31:0] line_word [0:3];
     wire fetch = instruction_fetch && flash;
-    wire hit = fetch && line_valid && line_tag == addr[23:3];
+    wire hit = fetch && line_valid[addr[3]] &&
+               line_tag[addr[3]] == addr[23:4];
     wire [31:0] received_word = {rx[7:0], rx[15:8], rx[23:16], rx[31:24]};
     wire [1:0] next_lane = lane + 1'b1;
 
@@ -46,7 +47,7 @@ module qspi_memory (
                     state == ADDRESS ? (flash ? {3'b0, address_shift[23]} : address_shift[23:20]) :
                     state == DATA ? tx[7:4] : 4'b0;
     assign ready = state == DONE || (state == IDLE && hit && initialized);
-    assign read_data = fetch ? line_word[addr[2]] : received_word;
+    assign read_data = fetch ? line_word[addr[3:2]] : received_word;
 
     always @(posedge clk) begin
         if (!rst_n) begin
@@ -84,8 +85,8 @@ module qspi_memory (
                     command <= flash ? 8'h6b : 8'heb;
                     address_shift <= fetch ? {addr[23:3], 3'b0} : addr;
                     if (fetch) begin
-                        line_valid <= 0;
-                        line_tag <= addr[23:3];
+                        line_valid[addr[3]] <= 0;
+                        line_tag[addr[3]] <= addr[23:4];
                     end
                     dq_oe <= 4'h1;
                     left <= 8;
@@ -125,8 +126,8 @@ module qspi_memory (
                                 tx <= write_data[{next_lane, 3'b0} +: 8];
                             end else tx <= {tx[3:0], 4'b0};
                             if (filling && left[2:0] == 3'd1) begin
-                                line_word[~left[3]] <= received_word;
-                                if (left == 1) line_valid <= 1;
+                                line_word[{addr[3], ~left[3]}] <= received_word;
+                                if (left == 1) line_valid[addr[3]] <= 1;
                             end
                         end
                         default: ;
