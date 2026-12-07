@@ -76,6 +76,7 @@ module rv32e_fpga_soc #(
         .rst_n(core_rst_n),
         .timer_irq(timer_pending),
         .uart_irq(rx_available),
+        .debug_halt_request(1'b0),
         .valid(valid),
         .instruction_fetch(instruction_fetch),
         .addr(addr),

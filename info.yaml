@@ -15,7 +15,7 @@ project:
     - "uart_tx.sv"
     - "uart_rx.sv"
 pinout:
-  ui[0]: "GPIO_IN0"
+  ui[0]: "GPIO_IN0 / HALT_REQUEST"
   uo[0]: "GPIO_OUT0"
   uio[0]: "FLASH_CS_N"
   ui[1]: "GPIO_IN1"

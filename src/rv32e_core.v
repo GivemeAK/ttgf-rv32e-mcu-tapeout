@@ -2,7 +2,7 @@
 
 module rv32e_core (
     input wire clk,
-    input wire rst_n, timer_irq, uart_irq,
+    input wire rst_n, timer_irq, uart_irq, debug_halt_request,
     // A request stays stable until ready. Reads return an aligned little-endian word.
     output wire valid,
     output wire instruction_fetch,
@@ -16,7 +16,7 @@ module rv32e_core (
     output reg [2:0] fault
 );
     localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2,
-               HALT = 3'd4, DECODE = 3'd5;
+               HALT = 3'd4, DECODE = 3'd5, DEBUG_HALT = 3'd6;
     localparam ILLEGAL = 3'd1, MISALIGNED = 3'd2, BUS_ERROR = 3'd3,
                ECALL = 3'd4, BREAKPOINT = 3'd5;
     reg [2:0] state;
@@ -110,7 +110,7 @@ module rv32e_core (
 
     assign instruction_fetch = state == FETCH;
     assign valid = rst_n && (state == FETCH || state == MEMORY);
-    assign halted = state == HALT;
+    assign halted = state == HALT || state == DEBUG_HALT;
     assign write_data = memory_data;
     assign write_mask = state == MEMORY ? memory_mask : 4'b0;
     always @* addr = state == MEMORY ? {memory_address[31:2], 2'b00} : pc;
@@ -304,7 +304,9 @@ module rv32e_core (
                 end
             end
             // At DECODE the fetch has completed and no data request is in flight.
-            DECODE: if (take_irq) begin
+            DECODE: if (debug_halt_request) begin
+                state <= DEBUG_HALT;
+            end else if (take_irq) begin
                 pc <= TRAP_VECTOR;
                 state <= FETCH;
             end else begin
@@ -346,6 +348,9 @@ module rv32e_core (
                     state <= FETCH;
                 end
             end
+            DEBUG_HALT: if (!debug_halt_request) begin
+                state <= FETCH;
+            end
             default: state <= HALT;
         endcase
     end
@@ -354,7 +359,7 @@ module rv32e_core (
     always @(posedge clk) begin
         if (rst_n) begin
             assert (registers[0] == 32'b0);
-            assert (state <= DECODE);
+            assert (state <= DEBUG_HALT);
             assert (state != 3'd3);
             assert (!register_write || register_write_dest != 4'd0);
             assert (!cause_timer || cause_async);

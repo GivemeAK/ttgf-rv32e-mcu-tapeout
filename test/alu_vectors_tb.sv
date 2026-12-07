@@ -5,6 +5,7 @@ module alu_vectors_tb;
     reg clk = 0;
     always #5 clk = !clk;
     reg rst_n = 0;
+    wire debug_halt_request = 1'b0;
     wire valid, halted;
     wire [31:0] addr, write_data;
     wire [3:0] write_mask;

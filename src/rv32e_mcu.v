@@ -4,7 +4,7 @@ module rv32e_mcu #(
     parameter integer CLK_HZ = 8_000_000,
     parameter integer BAUD = 115_200
 ) (
-    input wire clk, rst_n, uart_in,
+    input wire clk, rst_n, uart_in, debug_halt_request,
     input wire [7:0] gpio_in,
     output reg [7:0] gpio_out,
     output wire uart_out,
@@ -41,6 +41,7 @@ module rv32e_mcu #(
     reg timer_pending;
     wire uart_write = uart_data_selected && write_mask[0];
     reg [31:0] counter;
+    reg [1:0] debug_halt_sync;
 
     assign ready = valid && (memory_selected ? ram_ready : !(uart_write && uart_busy));
     assign error = valid && !(memory_selected || gpio_out_selected ||
@@ -62,6 +63,7 @@ module rv32e_mcu #(
         .rst_n(core_reset_n),
         .timer_irq(timer_pending),
         .uart_irq(rx_available),
+        .debug_halt_request(debug_halt_sync[1]),
         .valid(valid),
         .instruction_fetch(instruction_fetch),
         .addr(addr),
@@ -98,9 +100,11 @@ module rv32e_mcu #(
             timer_pending <= 0;
             counter <= 0;
             gpio_out <= 0;
+            debug_halt_sync <= 0;
         end else begin
             power_ready <= power_ready || next_counter[11];
             counter <= next_counter;
+            debug_halt_sync <= {debug_halt_sync[0], debug_halt_request};
             if (&counter[15:0]) timer_pending <= 1;
             else if (ready && tick_ack_selected && word_write) timer_pending <= 0;
             if (ready && gpio_out_selected && write_mask[0])

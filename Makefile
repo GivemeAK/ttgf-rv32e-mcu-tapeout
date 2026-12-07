@@ -15,11 +15,11 @@ SPIKE ?= build/riscv-isa-sim/build-spike/spike
 SPIKE_MARCH ?= rv32e
 RTL = src/rv32e_core.v src/qspi_memory.v src/rv32e_mcu.v src/uart_tx.sv src/uart_rx.sv src/tt_um_sherlock_rv32e.v
 
-.PHONY: test irq-test core-test alu-test formal-test random-diff-test \
+.PHONY: test irq-test core-test debug-halt-test alu-test formal-test random-diff-test \
 	spike-diff-test uart-rx-test qspi-stress-test reset-stress-test irq-boundary-test \
 	csr-immediate-test core-benchmark-test memory-benchmark-test irq-priority-test \
 	uart-stress-test freertos-test gate-test peripheral-test perf-test
-test: core-test $(BUILD)/selftest.hex
+test: core-test debug-halt-test $(BUILD)/selftest.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/soc-test $(RTL) test/soc_tb.sv
 	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex) $(SIM_ARGS)
 
@@ -45,6 +45,10 @@ perf-test:
 core-test: | $(BUILD)
 	iverilog -g2012 -s core_tb -o $(BUILD)/core-test src/rv32e_core.v test/core_tb.sv
 	vvp $(BUILD)/core-test
+
+debug-halt-test: | $(BUILD)
+	iverilog -g2012 -s debug_halt_tb -o $(BUILD)/debug-halt-test src/rv32e_core.v test/debug_halt_tb.sv
+	vvp $(BUILD)/debug-halt-test
 
 alu-test: | $(BUILD)
 	python3 test/alu_vectors.py $(BUILD)/audit

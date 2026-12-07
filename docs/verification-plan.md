@@ -31,6 +31,7 @@ evidence and does not replace a passing Tiny Tapeout run.
 | Simultaneous timer and UART interrupt priority | Pass |
 | Interrupt pending around `mret` | Pass, 14 timing phases |
 | UART available-to-handler latency | 15 clocks |
+| Debug HALT_REQUEST boundary and resume | Pass |
 | Optimized firmware build | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switch | Pass |
 | Official FreeRTOS RV32E port | Pass, pinned V11.3.3 |
@@ -109,7 +110,12 @@ The normal, peripheral, optimized and scheduler firmware pass in RTL and
 at the post-PnR gate level. This is enough to expect a successful boot
 when the external memories and board are correct.
 
-Debug visibility is limited. The design offers UART TX/RX, a small GPIO
+The release candidate adds a synchronized instruction-boundary
+`HALT_REQUEST` without changing the normal output pin functions or adding
+wide debug routing. The HALTED output remains asserted while the core is
+paused.
+
+Debug visibility is otherwise limited. The design offers UART TX/RX, a small GPIO
 port, HALTED, and one aggregate FAULT pin. There is no JTAG or trace
 interface. Boot depends on external Flash, external PSRAM and the QSPI
 controller before useful firmware output is possible.

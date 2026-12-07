@@ -27,8 +27,13 @@ selects machine timer or external UART interrupts, and `mepc`, `mcause`, and
 `0x80000007`, UART interrupts report cause `0x8000000b`, and `ecall` reports
 cause 11.
 
+`ui[0]` is a synchronized `HALT_REQUEST`. Holding it high stops the core at
+the next instruction boundary without interrupting a memory transaction.
+Releasing it resumes from the same PC.
+
 Install Make, Icarus Verilog, Python 3 and RV32E-capable RISC-V GCC/binutils.
 Run `make test alu-test`, or set `CROSS` to a custom toolchain prefix.
+Run `make debug-halt-test` for the HALT_REQUEST boundary and resume test.
 Run `make irq-test` for the preemptive dual-task timer, UART, and `ecall`
 regression.
 Run `make perf-test` to build the same self-test with `-O2 -funroll-loops`.

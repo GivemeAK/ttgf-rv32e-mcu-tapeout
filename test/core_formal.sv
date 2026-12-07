@@ -19,6 +19,7 @@ module core_formal (
         .rst_n(rst_n),
         .timer_irq(timer_irq),
         .uart_irq(uart_irq),
+        .debug_halt_request(1'b0),
         .valid(valid),
         .instruction_fetch(instruction_fetch),
         .addr(addr),

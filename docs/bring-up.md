@@ -21,6 +21,7 @@ The board must use 3.3 V logic and provide an 8 MHz project clock.
 | `uio[5]` | QSPI IO3 |
 | `uio[6]` | PSRAM A active-low CS |
 | `uio[7]` | PSRAM B active-low CS, held high |
+| `ui[0]` | HALT_REQUEST, hold low for normal boot |
 | `ui[3]` | UART RX, host TX to ASIC |
 | `uo[4]` | UART TX, ASIC to host RX |
 | `uo[5]` | HALTED status |
@@ -39,7 +40,7 @@ not a runtime-configurable register in this revision.
 4. Check with a meter or scope that the QSPI Pmod is powered, shares ground,
    and has pull-ups on the four QSPI data lines and the Flash CS line.
 5. Put the host's Flash CS, SCK and all four data pins in high impedance.
-   Enable the ASIC, keep reset low for several clock edges, then release
+   Hold `ui[0]` low. Enable the ASIC, keep reset low for several clock edges, then release
    reset. Do not drive the shared QSPI bus while the MCU owns it.
 6. The first ASIC activity should be the PSRAM reset sequence, followed by
    QSPI instruction fetches from Flash.
@@ -51,6 +52,9 @@ If the design halts immediately, verify Flash offset zero, the Flash QE bit,
 Pmod part numbers, power sequencing, reset polarity and shared-bus
 contention. Record the first QSPI transaction, the longest PSRAM CS-low
 pulse and the complete UART waveform for diagnosis.
+
+For a running core that appears stuck, raise `ui[0]` to pause it at the next
+instruction boundary. Releasing `ui[0]` resumes from the same PC.
 
 The RTL and post-layout gate-level regressions pass, but the physical ASIC
 and delivered Pmod combination cannot be exercised until silicon arrives.

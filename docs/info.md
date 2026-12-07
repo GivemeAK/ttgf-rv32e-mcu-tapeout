@@ -8,6 +8,9 @@ aligned Flash code without re-fetching either line. Flash data loads bypass it. 
 merges consecutive enabled bytes within each CPU write into one transaction.
 
 UART RX is on `ui[3]` and TX is on `uo[4]`, both at 115200 baud (8N1).
+Keep `ui[0]` low for normal firmware operation. Driving it high pauses the
+core at the next instruction boundary and releasing it resumes from the same
+PC. The synchronizer waits for any in-flight memory transaction.
 The SDK can use the following additional registers:
 
 | Address | Operation |
