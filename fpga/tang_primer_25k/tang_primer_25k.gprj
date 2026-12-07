@@ -1,0 +1,19 @@
+<?xml version="1" encoding="UTF-8"?>
+<!DOCTYPE gowin-fpga-project>
+<Project>
+    <Template>FPGA</Template>
+    <Version>5</Version>
+    <Device name="GW5A-25A" pn="GW5A-LV25MG121NC1/I0">gw5a25a-002</Device>
+    <FileList>
+        <File path="../../src/rv32e_core.v" type="file.verilog" enable="1"/>
+        <File path="../../src/qspi_memory.v" type="file.verilog" enable="1"/>
+        <File path="../../src/uart_tx.sv" type="file.verilog" enable="1"/>
+        <File path="src/uart_rx_fpga.v" type="file.verilog" enable="1"/>
+        <File path="src/qspi_slave_model.v" type="file.verilog" enable="1"/>
+        <File path="src/rv32e_fpga_soc.v" type="file.verilog" enable="1"/>
+        <File path="src/boot_rom.v" type="file.verilog" enable="1"/>
+        <File path="src/tang_primer_25k_top.v" type="file.verilog" enable="1"/>
+        <File path="src/tang_primer_25k.cst" type="file.cst" enable="1"/>
+        <File path="src/tang_primer_25k.sdc" type="file.sdc" enable="1"/>
+    </FileList>
+</Project>
