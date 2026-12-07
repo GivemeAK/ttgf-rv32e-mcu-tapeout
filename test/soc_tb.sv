@@ -49,7 +49,6 @@ module soc_tb;
     integer latency_start_cycle = -1;
     integer measured_uart_latency = -1;
     integer trace_cycle = 0;
-    integer debug_select;
     always @(negedge rst_n) begin
         psram_reset_stage = 0;
         selected_flash = 0;
@@ -348,36 +347,6 @@ module soc_tb;
                  flash_reads, ram_reads, ram_writes);
         $display("Longest PSRAM CE# low pulse: %.3f ns", max_ram_select);
 
-`ifndef GL_TEST
-        ui_in[7] = 1'b1;
-        for (debug_select = 0; debug_select < 7; debug_select = debug_select + 1) begin
-            ui_in[6:4] = debug_select[2:0];
-            #1;
-            case (debug_select)
-                0: if (uo_out !== dut.mcu.debug_pc[7:0])
-                    $fatal(1, "Debug view PC byte 0 mismatch");
-                1: if (uo_out !== dut.mcu.debug_pc[15:8])
-                    $fatal(1, "Debug view PC byte 1 mismatch");
-                2: if (uo_out !== dut.mcu.debug_pc[23:16])
-                    $fatal(1, "Debug view PC byte 2 mismatch");
-                3: if (uo_out !== dut.mcu.debug_instruction[7:0])
-                    $fatal(1, "Debug view instruction byte 0 mismatch");
-                4: if (uo_out !== dut.mcu.debug_instruction[15:8])
-                    $fatal(1, "Debug view instruction byte 1 mismatch");
-                5: if (uo_out !== dut.mcu.debug_memory_address[7:0])
-                    $fatal(1, "Debug view address byte 0 mismatch");
-                default: if (uo_out !== dut.mcu.debug_memory_address[15:8])
-                    $fatal(1, "Debug view address byte 1 mismatch");
-            endcase
-        end
-        ui_in[6:4] = 3'd7;
-        #1;
-        if (uo_out !== {halted, |dut.mcu.fault, dut.mcu.fault, dut.mcu.debug_state})
-            $fatal(1, "Debug view status byte mismatch");
-        ui_in[7] = 1'b0;
-        ui_in[6:4] = 3'b0;
-        $display("Debug view pin mux PASS");
-`endif
 `ifndef GL_TEST
         if (uart_stress_mode) begin
             if (measured_uart_latency < 0 || measured_uart_latency > 32)

@@ -51,7 +51,6 @@ implements the Flash/PSRAM command and transfer timing.
 | Stuck-PSRAM fault diagnosis | Pass | N/A | Not injected in hardware |
 | Fatal-fault post-mortem UART packet | Pass | N/A | Not injected in hardware |
 | Debug HALT_REQUEST boundary and resume | Pass | N/A | Not exposed by Tang target |
-| Eight-view debug pin mux | Pass | N/A | Not exposed by Tang target |
 | 50 MHz timing closure | N/A | Pass | Pass |
 | UART hardware output | Pass | N/A | Pass |
 

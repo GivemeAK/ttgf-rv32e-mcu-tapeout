@@ -29,10 +29,6 @@ cause 11.
 
 `ui[0]` is a synchronized `HALT_REQUEST`. Holding it high stops the core at
 the next instruction boundary and releasing it resumes from the same PC.
-Holding `ui[7]` high switches `uo[7:0]` from the normal UART/GPIO/status
-assignment to a selected debug byte controlled by `ui[6:4]`. The eight views
-include three PC bytes, two instruction bytes, two memory-address bytes and
-one combined status byte.
 
 Illegal, misaligned, bus and unhandled trap faults trigger a 16-byte UART
 post-mortem packet after the CPU enters HALT. It contains the fault code,

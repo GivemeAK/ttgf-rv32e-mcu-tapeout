@@ -8,7 +8,7 @@ aligned Flash code without re-fetching either line. Flash data loads bypass it. 
 merges consecutive enabled bytes within each CPU write into one transaction.
 
 UART RX is on `ui[3]` and TX is on `uo[4]`, both at 115200 baud (8N1).
-For normal firmware operation, keep `ui[0]` and `ui[7]` low.
+For normal firmware operation, keep `ui[0]` low.
 The SDK can use the following additional registers:
 
 | Address | Operation |
@@ -37,29 +37,12 @@ delivery, context switching, and `mret`.
 
 ## Debug access
 
-The design provides two pin-controlled debug mechanisms without JTAG.
+The design provides a nonintrusive debug path without JTAG.
 
 `ui[0]` is `HALT_REQUEST`. After two synchronization clocks, holding it high
 pauses the core at the next `DECODE` boundary, after the current memory
 transaction has completed. `PC`, instruction and memory address remain stable.
 Releasing `ui[0]` resumes from the same `PC`.
-
-`ui[7]` selects `DEBUG_VIEW`. While it is high, `uo[7:0]` no longer carries the
-normal GPIO, UART and status pins. `ui[6:4]` instead selects one debug byte:
-
-| `ui[6:4]` | `uo[7:0]` |
-|---|---|
-| 0 | `PC[7:0]` |
-| 1 | `PC[15:8]` |
-| 2 | `PC[23:16]` |
-| 3 | `instruction[7:0]` |
-| 4 | `instruction[15:8]` |
-| 5 | `memory_address[7:0]` |
-| 6 | `memory_address[15:8]` |
-| 7 | `{halted, fault_nonzero, fault[2:0], core_state[2:0]}` |
-
-The debug view changes only the pin output mux. It does not stop or otherwise
-alter CPU execution.
 
 Fatal synchronous faults enter HALT and trigger a one-shot 16-byte UART packet
 after any preceding application UART byte has completed:

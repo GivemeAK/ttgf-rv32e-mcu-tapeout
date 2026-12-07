@@ -32,7 +32,6 @@ evidence and does not replace a passing Tiny Tapeout run.
 | Interrupt pending around `mret` | Pass, 14 timing phases |
 | UART available-to-handler latency | 15 clocks |
 | Debug HALT_REQUEST boundary and resume | Pass |
-| Eight-view PC/instruction/address debug pin mux | Pass |
 | Fatal-fault 16-byte UART post-mortem packet | Pass |
 | Optimized firmware build | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switch | Pass |
@@ -115,10 +114,10 @@ at the post-PnR gate level. This is enough to expect a successful boot
 when the external memories and board are correct.
 
 The release candidate adds a synchronized instruction-boundary
-`HALT_REQUEST`, a pin-selected view of PC, instruction, memory address and
-core state, and a TX-only post-mortem packet. The packet observes the core's
-existing halted state and uses the same UART transmitter without duplicating
-the PC, instruction or address registers.
+`HALT_REQUEST` and a TX-only post-mortem packet. The packet observes the
+core's existing halted state and uses the same UART transmitter without
+duplicating the PC, instruction or address registers or adding a wide
+debug-output mux.
 
 There is still no JTAG or trace buffer. Boot remains dependent on external
 Flash, external PSRAM and the QSPI controller. The stackless firmware POST

@@ -23,10 +23,6 @@ The board must use 3.3 V logic and provide an 8 MHz project clock.
 | `uio[7]` | PSRAM B active-low CS, held high |
 | `ui[0]` | HALT_REQUEST, hold low for normal boot |
 | `ui[3]` | UART RX, host TX to ASIC |
-| `ui[4]` | DEBUG_SELECT0 |
-| `ui[5]` | DEBUG_SELECT1 |
-| `ui[6]` | DEBUG_SELECT2 |
-| `ui[7]` | DEBUG_VIEW, hold low for normal UART/GPIO output |
 | `uo[4]` | UART TX, ASIC to host RX |
 | `uo[5]` | HALTED status |
 | `uo[6]` | Any nonzero stop reason |
@@ -44,7 +40,7 @@ not a runtime-configurable register in this revision.
 4. Check with a meter or scope that the QSPI Pmod is powered, shares ground,
    and has pull-ups on the four QSPI data lines and the Flash CS line.
 5. Put the host's Flash CS, SCK and all four data pins in high impedance.
-   Hold `ui[0]` and `ui[7]` low.
+   Hold `ui[0]` low.
    Enable the ASIC, keep reset low for several clock edges, then release
    reset. Do not drive the shared QSPI bus while the MCU owns it.
 6. The first ASIC activity should be the PSRAM reset sequence, followed by
@@ -63,10 +59,10 @@ For a fault other than the intentional final EBREAK, the ASIC sends a
 checksum before trusting the packet. It contains the fault code, PC,
 instruction and last memory address.
 
-For a core that is running but appears stuck, first raise `ui[7]` and inspect
-the debug byte mux described in `docs/info.md`. If the PC continues changing,
-raise `ui[0]` to pause at the next instruction boundary. Keep `ui[7]` low
-while capturing normal UART output.
+For a core that is running but appears stuck, raise `ui[0]` to pause at the
+next instruction boundary. Release it to resume without resetting the core.
+For fatal faults, capture the complete UART byte stream so the post-mortem
+packet is not confused with ordinary firmware output.
 
 The RTL and post-layout gate-level regressions pass, but the physical ASIC
 and delivered Pmod combination cannot be exercised until silicon arrives.
