@@ -27,19 +27,19 @@ module rv32e_core (
     reg [31:0] pc, instruction;
     wire [31:0] registers [0:15];
     assign registers[0] = 32'b0;
-    wire register_write;
-    wire [3:0] register_write_dest;
-    wire [31:0] register_write_data;
+    // Register writes are staged for one cycle. The following fetch lasts at
+    // least one cycle, so this removes the state-machine fanout from the
+    // register-file write path without adding an architectural stall.
+    reg [15:0] write_pending;
+    reg [31:0] write_back_data;
 
-    // Separate result selection and destination decode from the register-file write.
     genvar register_index;
     generate
         for (register_index = 1; register_index < 16; register_index = register_index + 1) begin : write_register
             reg [31:0] value;
             always @(posedge clk)
-                if (rst_n && register_write &&
-                    register_write_dest == register_index[3:0])
-                    value <= register_write_data;
+                if (rst_n && write_pending[register_index])
+                    value <= write_back_data;
             assign registers[register_index] = value;
         end
     endgenerate
@@ -254,14 +254,27 @@ module rv32e_core (
             default: load_result = load_value;
         endcase
     end
-    assign register_write_dest =
-        state == MEMORY ? memory_destination : rd[3:0];
-    assign register_write_data =
-        state == MEMORY ? load_result : result;
-    assign register_write =
+    wire write_back_valid =
         (state == EXECUTE && exception == 0 && !access_memory &&
          uses_rd && rd != 0) ||
         (state == MEMORY && ready && !error && memory_destination != 0);
+    wire [3:0] write_back_destination =
+        state == MEMORY ? memory_destination : rd[3:0];
+    wire [31:0] write_back_result =
+        state == MEMORY ? load_result : result;
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            write_pending <= 16'b0;
+            write_back_data <= 32'b0;
+        end else begin
+            write_pending <= 16'b0;
+            if (write_back_valid) begin
+                write_pending[write_back_destination] <= 1'b1;
+                write_back_data <= write_back_result;
+            end
+        end
+    end
 
     wire take_ecall = state == EXECUTE && vector_armed && exception == ECALL;
     always @(posedge clk) begin
@@ -371,7 +384,7 @@ module rv32e_core (
             assert (registers[0] == 32'b0);
             assert (state <= DEBUG_HALT);
             assert (state != 3'd3);
-            assert (!register_write || register_write_dest != 4'd0);
+            assert (write_pending[0] == 1'b0);
             assert (!cause_timer || cause_async);
         end
     end

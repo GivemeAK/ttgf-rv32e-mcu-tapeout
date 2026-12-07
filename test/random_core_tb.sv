@@ -21,6 +21,8 @@ module random_core_tb;
     integer trace_count;
     integer completed_instructions = 0;
     reg [2:0] previous_state = 3'd4;
+    reg retire_check_pending = 0;
+    reg [31:0] retire_check_index;
 
     wire ready = valid;
     wire error = addr >= 32'h10000;
@@ -42,21 +44,32 @@ module random_core_tb;
                  previous_state == 3'd3) && dut.state == 3'd0) begin
                 if (completed_instructions >= trace_count)
                     $fatal(1, "Retired more instructions than expected");
-                if (completed_instructions >= 15)
-                    for (lane = 0; lane < 16; lane = lane + 1)
-                        if (dut.registers[lane] !==
-                            expected_trace[completed_instructions * 16 + lane])
-                            $fatal(
-                                1,
-                                "Instruction %0d register x%0d mismatch: got %h expected %h",
-                                completed_instructions,
-                                lane,
-                                dut.registers[lane],
-                                expected_trace[completed_instructions * 16 + lane]
-                            );
+                retire_check_pending <= 1;
+                retire_check_index <= completed_instructions;
                 completed_instructions <= completed_instructions + 1;
             end
             previous_state <= dut.state;
+        end
+    end
+
+    // The core stages register writeback for one cycle while the next
+    // instruction fetch is in progress. Sample each retired instruction at
+    // the following falling edge, after that writeback has committed.
+    always @(negedge clk) begin
+        if (rst_n && retire_check_pending) begin
+            if (retire_check_index >= 15)
+                for (lane = 0; lane < 16; lane = lane + 1)
+                    if (dut.registers[lane] !==
+                        expected_trace[retire_check_index * 16 + lane])
+                        $fatal(
+                            1,
+                            "Instruction %0d register x%0d mismatch: got %h expected %h",
+                            retire_check_index,
+                            lane,
+                            dut.registers[lane],
+                            expected_trace[retire_check_index * 16 + lane]
+                        );
+            retire_check_pending <= 0;
         end
     end
 
