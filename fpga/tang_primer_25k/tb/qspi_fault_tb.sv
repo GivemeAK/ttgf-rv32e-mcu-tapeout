@@ -30,7 +30,7 @@ module qspi_fault_tb;
     reg [7:0] packet_checksum;
 
     initial begin
-        expected_fail = {"RV32E SELFTEST FAIL", 8'h0a};
+        expected_fail = {"PSRAM FAIL", 8'h0a};
 
         if ($test$plusargs("flash-blank")) begin
             force dut.soc.qspi_fault_mode = 3'b001;
@@ -73,10 +73,16 @@ module qspi_fault_tb;
                 "QSPI fault test PASS: blank Flash -> fault 1, PC 0, post-mortem packet"
             );
         end else begin
-            wait (received == expected_fail || dut.soc.halted);
-            if (received !== expected_fail)
-                $fatal(1, "Stuck PSRAM diagnosis mismatch: %s", received);
-            $display("QSPI fault test PASS: stuck PSRAM -> explicit FAIL message");
+            wait (character_count >= 11);
+            if (received[87:0] !== expected_fail[87:0])
+                $fatal(
+                    1,
+                    "Stuck PSRAM diagnosis mismatch: received=%h expected=%h text=%s",
+                    received,
+                    expected_fail,
+                    received
+                );
+            $display("QSPI fault test PASS: stuck PSRAM -> stackless PSRAM FAIL");
         end
 
         $finish;
@@ -96,6 +102,17 @@ module qspi_fault_tb;
 
     initial begin
         #20_000_000;
+        $display(
+            "QSPI fault timeout: pc=%h instruction=%h state=%0d fault=%0d halted=%b initialized=%b uart_bytes=%0d data=%h",
+            dut.soc.debug_pc,
+            dut.soc.debug_instruction,
+            dut.soc.debug_state,
+            dut.soc.fault,
+            dut.soc.halted,
+            dut.soc.memory_initialized,
+            character_count,
+            received
+        );
         $fatal(1, "QSPI fault test timed out");
     end
 endmodule

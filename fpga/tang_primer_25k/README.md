@@ -37,7 +37,11 @@ make -C fpga/tang_primer_25k simulate-faults
 `simulate-faults` checks two bring-up diagnostics:
 
 - a blank Flash halts at `PC=0` with illegal-instruction fault 1
-- a stuck PSRAM produces an explicit `RV32E SELFTEST FAIL` UART message
+- a stuck PSRAM produces one stackless `PSRAM FAIL` message and halts
+
+The same two fault modes have also been injected on hardware by temporarily
+changing `qspi_fault_mode` in `rv32e_fpga_soc.v`. The default bitstream leaves
+that mode at `3'b000`.
 
 `simulate-post` exercises the stackless early firmware POST. Its complete UART
 record is:
@@ -48,6 +52,10 @@ FRDBSBOOT POST PASS
 
 The stage letters mean first Flash execution, PSRAM write/read, data copy,
 BSS clear and stack write/read. A `!` identifies the failing stage.
+
+Every firmware image performs a stackless PSRAM write/read check before
+establishing the C stack. This prevents a broken external memory from
+corrupting function return addresses and causing an uncontrolled reboot loop.
 
 Build the FPGA bitstream from this directory:
 

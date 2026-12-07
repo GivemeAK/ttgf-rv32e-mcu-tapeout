@@ -14,12 +14,15 @@
 _start:
 #ifdef EARLY_POST
     UART_CHAR 'F'
+#endif
 
+    // Validate PSRAM before any C code can place a return address on the stack.
     li t0, 0x01000000
     li t1, 0x5aa5c33c
     sw t1, 0(t0)
     lw t2, 0(t0)
-    bne t1, t2, .Lpost_fail
+    bne t1, t2, .Lpsram_fail
+#ifdef EARLY_POST
     UART_CHAR 'R'
 #endif
 
@@ -66,3 +69,18 @@ _start:
     UART_CHAR '!'
     ebreak
 #endif
+
+.section .text.bootfault, "ax", @progbits
+.Lpsram_fail:
+    UART_CHAR 'P'
+    UART_CHAR 'S'
+    UART_CHAR 'R'
+    UART_CHAR 'A'
+    UART_CHAR 'M'
+    UART_CHAR ' '
+    UART_CHAR 'F'
+    UART_CHAR 'A'
+    UART_CHAR 'I'
+    UART_CHAR 'L'
+    UART_CHAR 10
+    ebreak

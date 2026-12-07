@@ -33,6 +33,9 @@ evidence and does not replace a passing Tiny Tapeout run.
 | UART available-to-handler latency | 15 clocks |
 | Debug HALT_REQUEST boundary and resume | Pass |
 | Fatal-fault 16-byte UART post-mortem packet | Pass |
+| Blank-Flash fault injection on Tang Primer 25K | Pass |
+| Stuck-PSRAM fault injection on Tang Primer 25K | Pass |
+| Stackless PSRAM precheck before C runtime | Pass |
 | Optimized firmware build | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switch | Pass |
 | Official FreeRTOS RV32E port | Pass, pinned V11.3.3 |
@@ -45,9 +48,9 @@ evidence and does not replace a passing Tiny Tapeout run.
 | Tang Primer 25K stackless `FRDBS` firmware POST | Pass |
 | GF180 GDS for the revised RTL | Pass |
 | Tiny Tapeout precheck for the revised RTL | Pass |
-| Revised standard-cell area | 270,280 um^2 |
-| Revised core utilization | 79.62% |
-| Revised detailed-routing wirelength | 709,561 um |
+| Revised standard-cell area | 276,843 um^2 |
+| Revised core utilization | 81.56% |
+| Revised detailed-routing wirelength | 766,353 um |
 | Revised detailed-routing DRC | 0 |
 | Revised antenna violations | 0 |
 | Revised LVS errors | 0 |
@@ -56,16 +59,16 @@ evidence and does not replace a passing Tiny Tapeout run.
 | Revised power-grid violations | 0 |
 | Revised register-to-register setup and hold violations | 0 |
 
-The revised GF180 implementation completed synthesis, placement, clock-tree
-synthesis, detailed routing, parasitic extraction, multi-corner timing,
-GDS generation and Tiny Tapeout precheck at:
+The current GF180 implementation completed synthesis, placement, clock-tree
+synthesis, detailed routing, parasitic extraction, multi-corner timing, GDS
+generation and Tiny Tapeout precheck at:
 
-<https://github.com/GivemeAK/ttgf-rv32e-mcu/actions/runs/47675855781>
+<https://github.com/GivemeAK/ttgf-rv32e-mcu-tapeout/actions/runs/47841231876>
 
-The aggregate STA summary reports seven external-input setup violations,
-with a worst slack of -0.743 ns. The paths originate at the `ena` input.
-All register-to-register setup and hold checks pass. The runtime clock is
-8 MHz, while the integration flow applies tighter characterization limits.
+The aggregate STA summary reports zero setup violations, zero hold violations,
+and positive register-to-register setup slack of 18.553 ns at the worst
+characterized corner. The runtime clock is 8 MHz, while the integration flow
+applies tighter characterization limits.
 
 The local mapped-area figures use Yosys 0.9 with the GF180MCU
 `mcu7t5v0` typical library. They establish the relative effect of the
@@ -142,14 +145,12 @@ silicon latency will remain a bring-up measurement.
 
 ## Remaining release checks
 
-1. Complete a fresh GDS, OpenSTA and Tiny Tapeout precheck for the revised
-   RTL.
-2. Run the exact revised post-PnR netlist with production cell timing. The
+1. Run the exact revised post-PnR netlist with production cell timing. The
    current Icarus installation does not reliably annotate the generated
    GF180 SDF cell paths.
-3. Add boot-stage markers on GPIO so a scope can distinguish reset release,
+2. Add boot-stage markers on GPIO so a scope can distinguish reset release,
    first instruction fetch, PSRAM reset, data copy and UART initialization.
-4. Before powering the ASIC, verify the Pmod from the host: Flash JEDEC ID,
+3. Before powering the ASIC, verify the Pmod from the host: Flash JEDEC ID,
    QE status, PSRAM identity, write/read patterns, and shared-pin handoff.
 
 ### P2: silicon bring-up and soak
@@ -172,7 +173,7 @@ pin matching is not sufficient for a trustworthy timing simulation. The
 OpenSTA multi-corner result has no setup or hold violations, with positive
 slack at every reported corner. A second timing simulator remains useful.
 
-The standard-cell-area metric is 193,368.6 um^2. Placement and routing
+The standard-cell-area metric is 276,843 um^2. Placement and routing
 checks pass, but reports still count unconstrained maximum-slew and
 maximum-capacitance warnings. These are non-fatal in the current
 Tiny Tapeout flow and should be reviewed before a future larger revision.

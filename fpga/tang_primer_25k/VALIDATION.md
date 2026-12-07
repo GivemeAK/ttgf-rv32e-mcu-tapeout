@@ -1,15 +1,16 @@
 # Tang Primer 25K hardware validation
 
-Validation date: 2026-12-07 (Asia/Shanghai)
+Validation date: 2026-12-08 (Asia/Shanghai)
 
 Source baseline:
-`3d019d69f40d0160f09d055b7b3f6da0f19d0cb6`. The FPGA harness is maintained
-on `debug/qspi-fpga-harness` and does not alter the submitted silicon RTL.
+`c8a8cdcf8972d9d5a9046f25f406b734769b23bf` plus the FPGA validation and
+stackless startup diagnostics documented here. The harness does not alter the
+submitted silicon RTL.
 
 | Source | SHA256 |
 |---|---|
-| `src/rv32e_core.v` | `15b7500d5855370a0ad6a2ef50cd4d6d8e7a41a4ab788aa04924d7ab5c358e92` |
-| `src/rv32e_mcu.v` | `6568d808b1eef4f880127911aaadd1d8c8cd7787483732f1d3a0c0f4af29607f` |
+| `src/rv32e_core.v` | `b7ca5e1e89f1c9b9cb93c5984a1af4fa056ba26159b126ed23b1729be8be8b94` |
+| `src/rv32e_mcu.v` | `c04592fd2229a842816473bcb08117184064eeada866309ba46b49ee4cca1c99` |
 | `src/debug_uart_packet.v` | `d760e2fc9bdf2e33d9d5dd9323618bdd3eedcb763a82e916499d90032d017f4a` |
 | `src/qspi_memory.v` | `c43f2fcf8792b6e669a645ed639da975060b50271b9005ae34c9f816ecf08a42` |
 | `src/uart_tx.sv` | `be019f4c8cde9b319d17e845b36f77f5b48532a9b04de9c1621c0099473c59f4` |
@@ -17,8 +18,10 @@ on `debug/qspi-fpga-harness` and does not alter the submitted silicon RTL.
 | `src/qspi_slave_model.v` | `4bf0e8ba256706a2cf37ca17426ffcdd250e70ebd8a289d9c3fe55ead9ed2039` |
 | `src/rv32e_fpga_soc.v` | `5e22d17788ee4105aed80bf3e32e605b6a69670d4579eea280435f0822805734` |
 | `src/tang_primer_25k_top.v` | `02015ecdfc8e10734bf38424152f60258b7d0b07d694a442ab084037ed753a98` |
-| `src/boot_rom.v` | `84b9b2f8427e3bcd71e375d7d9d8bb0c788ccaba07cc41daa6cdedcc23e5f3b3` |
-| `sdk/start.S` | `b55a5fa5faba50a5bfe44cec31d012d2db1c4b76bee1b7b7aba657bb6e668759` |
+| `src/boot_rom.v` | `ee46e8c6971b845b02c5ae29be48e9f7070732b54fc265c6357445024f100791` |
+| `sdk/start.S` | `56aec9a7ad1a970dc6284e798fee1f3ad8da2c1ab763d716ea726971cee7839b` |
+| `sdk/memory.ld` | `4e65c0b1068f167c393e08330e1cab0bd7bc75c19e357641346f5fb5860684a4` |
+| `fpga/tang_primer_25k/fpga.ld` | `5ab6769b0dc7fc314d74c4f7604f20a598728ddd1171814e6eec0c958751a6f3` |
 | `test/bringup_post.c` | `4dbdcdf4629cb9d92c7ca96d2a96d0ddd31e550ba04d751e1f60df431678a98e` |
 | `fpga/qspi_pmod/preflight.py` | `42231b5fcd90ba8258a2145b06bc72b4280834396c7b8cd6b0ef8b9e066bef23` |
 
@@ -47,10 +50,11 @@ implements the Flash/PSRAM command and transfer timing.
 | Stackless `FRDBS` firmware POST | Pass | Pass | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switching | Pass | Pass | Pass |
 | 8 KiB word sweep plus half-word and byte-mask RAM test | Pass | Pass | Pass |
-| Blank-Flash fault diagnosis | Pass | N/A | Not injected in hardware |
-| Stuck-PSRAM fault diagnosis | Pass | N/A | Not injected in hardware |
-| Fatal-fault post-mortem UART packet | Pass | N/A | Not injected in hardware |
+| Blank-Flash fault diagnosis | Pass | Pass | Pass |
+| Stuck-PSRAM fault diagnosis | Pass | Pass | Pass |
+| Fatal-fault post-mortem UART packet | Pass | Pass | Pass |
 | Debug HALT_REQUEST boundary and resume | Pass | N/A | Not exposed by Tang target |
+| PSRAM precheck before C runtime and stack | Pass | Pass | Pass |
 | 50 MHz timing closure | N/A | Pass | Pass |
 | UART hardware output | Pass | N/A | Pass |
 
@@ -62,8 +66,9 @@ RV32E SELFTEST PASS
 
 after the host transmitted the expected `5Ah` UART byte.
 
-The final default image repeated the same success banner twice during a
-12-second capture, confirming the automatic full-SoC reboot path.
+The final default image produced a clean `RV32E SELFTEST PASS` record on
+COM10. The automatic full-SoC reboot path remains enabled for repeated
+bring-up captures.
 
 The POST image completed every stage without a failure marker:
 
@@ -80,18 +85,28 @@ FPGA RAM TEST PASS
 after sweeping 8 KiB and checking half-word and byte accesses through the
 emulated QSPI PSRAM.
 
+The blank-Flash fault image produced valid post-mortem packets:
+
+```text
+fault=1(illegal-instruction) pc=0x000000 instruction=0xffffffff memory=0x000000 state=4
+```
+
+The stuck-PSRAM image now halts through a stackless startup check and emits
+one complete `PSRAM FAIL` message instead of repeatedly returning through a
+corrupted stack in external PSRAM.
+
 ## Final implementation
 
 | Resource | Usage | Utilization |
 |---|---:|---:|
-| Logic (LUT, ALU, ROM16) | 3,352 / 23,040 | 15% |
-| Registers | 1,399 / 23,280 | 6% |
-| CLS | 2,478 / 11,520 | 22% |
+| Logic (LUT, ALU, ROM16) | 3,345 / 23,040 | 15% |
+| Registers | 1,396 / 23,280 | 6% |
+| CLS | 2,432 / 11,520 | 22% |
 | BSRAM | 32 / 56 | 58% |
 | I/O | 5 / 86 | 6% |
 
-The debug-candidate POST-image 50 MHz timing report has zero setup and hold
-violations. The reported maximum system-clock frequency is 55.862 MHz.
+The final image's 50 MHz timing report has zero setup and hold violations.
+The reported maximum system-clock frequency is 62.684 MHz.
 
 All three volatile SRAM download operations completed successfully. No
 persistent Flash was modified.

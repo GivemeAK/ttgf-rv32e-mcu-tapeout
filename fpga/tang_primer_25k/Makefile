@@ -65,27 +65,32 @@ $(BUILD)/fpga-ram-test.elf: ../../sdk/start.S test/fpga_ram_test.c fpga.ld | $(B
 $(BUILD)/fpga-ram-test.bin: $(BUILD)/fpga-ram-test.elf
 	$(CROSS)objcopy -O binary $< $@
 
-simulate: firmware-selftest
+simulate:
+	$(MAKE) firmware-selftest
 	iverilog -g2012 -DSIMULATION -s fpga_soc_tb -o $(BUILD)/fpga-soc-test \
 		$(RTL) tb/fpga_soc_tb.sv
 	vvp $(BUILD)/fpga-soc-test
 
-simulate-post: firmware-post
+simulate-post:
+	$(MAKE) firmware-post
 	iverilog -g2012 -DSIMULATION -s fpga_soc_tb -o $(BUILD)/fpga-soc-post-test \
 		$(RTL) tb/fpga_soc_tb.sv
 	vvp $(BUILD)/fpga-soc-post-test +post
 
-simulate-irq: firmware-irq
+simulate-irq:
+	$(MAKE) firmware-irq
 	iverilog -g2012 -DSIMULATION -s fpga_soc_tb -o $(BUILD)/fpga-soc-irq-test \
 		$(RTL) tb/fpga_soc_tb.sv
 	vvp $(BUILD)/fpga-soc-irq-test +irq
 
-simulate-ram: firmware-ram
+simulate-ram:
+	$(MAKE) firmware-ram
 	iverilog -g2012 -DSIMULATION -s fpga_soc_tb -o $(BUILD)/fpga-soc-ram-test \
 		$(RTL) tb/fpga_soc_tb.sv
 	vvp $(BUILD)/fpga-soc-ram-test +ram
 
-simulate-faults: firmware-selftest
+simulate-faults:
+	$(MAKE) firmware-selftest
 	iverilog -g2012 -DSIMULATION -s qspi_fault_tb -o $(BUILD)/qspi-fault-test \
 		$(RTL) tb/qspi_fault_tb.sv
 	vvp $(BUILD)/qspi-fault-test +flash-blank
