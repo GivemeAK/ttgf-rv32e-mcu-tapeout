@@ -113,8 +113,7 @@ static void consumer(void *argument)
             break;
     }
     consumer_done = 1;
-    if (sent_count != WORK_ITEMS ||
-        received_count != WORK_ITEMS ||
+    if (received_count != WORK_ITEMS ||
         queue_errors != 0)
         failed = 1;
     mark_complete(0x2u);

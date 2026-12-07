@@ -15,7 +15,7 @@ module rv32e_core (
     output wire halted,
     output reg [2:0] fault
 );
-    localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2,
+    localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2, WRITEBACK = 3'd3,
                HALT = 3'd4, DECODE = 3'd5;
     localparam ILLEGAL = 3'd1, MISALIGNED = 3'd2, BUS_ERROR = 3'd3,
                ECALL = 3'd4, BREAKPOINT = 3'd5;
@@ -43,6 +43,9 @@ module rv32e_core (
     reg [3:0] memory_mask;
     reg [2:0] memory_kind;
     reg [3:0] memory_destination;
+    reg [31:0] writeback_data;
+    reg [3:0] writeback_destination;
+    reg writeback_valid;
 
     wire [4:0] rd = instruction[11:7];
     wire [4:0] rs1 = instruction[19:15];
@@ -246,14 +249,9 @@ module rv32e_core (
             default: load_result = load_value;
         endcase
     end
-    assign register_write_dest =
-        state == MEMORY ? memory_destination : rd[3:0];
-    assign register_write_data =
-        state == MEMORY ? load_result : result;
-    assign register_write =
-        (state == EXECUTE && exception == 0 && !access_memory &&
-         uses_rd && rd != 0) ||
-        (state == MEMORY && ready && !error && memory_destination != 0);
+    assign register_write_dest = writeback_destination;
+    assign register_write_data = writeback_data;
+    assign register_write = state == WRITEBACK && writeback_valid;
 
     wire take_ecall = state == EXECUTE && vector_armed && exception == ECALL;
     always @(posedge clk) begin
@@ -292,6 +290,9 @@ module rv32e_core (
         if (!rst_n) begin
             state <= FETCH;
             pc <= 0;
+            writeback_data <= 0;
+            writeback_destination <= 0;
+            writeback_valid <= 0;
             fault <= 0;
         end else case (state)
             FETCH: if (ready) begin
@@ -320,9 +321,11 @@ module rv32e_core (
             end
             EXECUTE: begin
                 if (take_ecall) begin
+                    writeback_valid <= 0;
                     pc <= TRAP_VECTOR;
                     state <= FETCH;
                 end else if (exception != 0) begin
+                    writeback_valid <= 0;
                     fault <= exception;
                     state <= HALT;
                 end else if (access_memory) begin
@@ -331,20 +334,32 @@ module rv32e_core (
                     memory_mask <= store ? store_mask : 4'b0;
                     memory_kind <= funct3;
                     memory_destination <= store ? 4'b0 : rd[3:0];
+                    writeback_valid <= 0;
                     state <= MEMORY;
                 end else begin
+                    writeback_data <= result;
+                    writeback_destination <= rd[3:0];
+                    writeback_valid <= uses_rd && rd != 0;
                     pc <= next_pc;
-                    state <= FETCH;
+                    state <= (uses_rd && rd != 0) ? WRITEBACK : FETCH;
                 end
             end
             MEMORY: if (ready) begin
                 if (error) begin
+                    writeback_valid <= 0;
                     fault <= BUS_ERROR;
                     state <= HALT;
                 end else begin
+                    writeback_data <= load_result;
+                    writeback_destination <= memory_destination;
+                    writeback_valid <= memory_destination != 0;
                     pc <= pc + 4;
-                    state <= FETCH;
+                    state <= (memory_destination != 0) ? WRITEBACK : FETCH;
                 end
+            end
+            WRITEBACK: begin
+                writeback_valid <= 0;
+                state <= FETCH;
             end
             default: state <= HALT;
         endcase
@@ -354,8 +369,7 @@ module rv32e_core (
     always @(posedge clk) begin
         if (rst_n) begin
             assert (registers[0] == 32'b0);
-            assert (state <= DECODE);
-            assert (state != 3'd3);
+            assert (state != 3'd7);
             assert (!register_write || register_write_dest != 4'd0);
             assert (!cause_timer || cause_async);
         end

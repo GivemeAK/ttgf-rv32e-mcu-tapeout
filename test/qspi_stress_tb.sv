@@ -3,7 +3,7 @@
 
 module qspi_stress_tb;
     reg clk = 0;
-    always #5 clk = !clk;
+    always #31.25 clk = !clk;
 
     reg rst_n = 0;
     reg valid = 0;
@@ -23,7 +23,7 @@ module qspi_stress_tb;
     wire [3:0] dq_out;
     wire [3:0] dq_oe;
 
-    qspi_memory dut (
+    qspi_memory #(.CLK_HZ(16_000_000), .SCK_HZ(4_000_000)) dut (
         .clk(clk),
         .rst_n(rst_n),
         .valid(valid),
@@ -148,7 +148,7 @@ module qspi_stress_tb;
     end
 
     always @(posedge clk) begin
-        if (rst_n && dut.state == 4 && active_write && !sck) begin
+        if (rst_n && dut.state == 4 && active_write && dut.spi_tick && !sck) begin
             write_capture = {write_capture[3:0], dq_out};
             if ($test$plusargs("debug"))
                 $display("write nibble %0d value=%h capture=%h left=%0d mask=%b",

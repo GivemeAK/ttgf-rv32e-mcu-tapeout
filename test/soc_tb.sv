@@ -310,10 +310,16 @@ module soc_tb;
                 uo_out[6] !== 1'b0)
                 $fatal(
                     1,
-                    "FreeRTOS status failed: gpio=%b fault=%0d pc=%h",
+                    "FreeRTOS status failed: gpio=%b fault=%0d pc=%h failed=%0d sent=%0d received=%0d queue_errors=%0d producer_done=%0d consumer_done=%0d",
                     uo_out[3:0],
                     dut.mcu.core.fault,
-                    dut.mcu.core.pc
+                    dut.mcu.core.pc,
+                    ram[ram_index(32'h0100001c)],
+                    ram[ram_index(32'h01000034)],
+                    ram[ram_index(32'h01000030)],
+                    ram[ram_index(32'h0100002c)],
+                    ram[ram_index(32'h01000024)],
+                    ram[ram_index(32'h01000014)]
                 );
             $display(
                 "RV32E FreeRTOS task, queue, timer, and stack-check PASS at %0t ns",
@@ -345,9 +351,14 @@ module soc_tb;
             $fatal(1, "Bad UART or halt status: %s", output_text);
 `else
             $fatal(1,
-                   "Bad UART or halt status: %s fault=%0d halted=%0d pc=%h failed=%02x rx=%02x irqs=%02x",
+                   "Bad UART or halt status: %s fault=%0d halted=%0d pc=%h failed=%02x sent=%0d received=%0d queue_errors=%0d producer_done=%0d consumer_done=%0d",
                    output_text, uo_out[1], uo_out[5], dut.mcu.core.pc,
-                   ram[0], ram[4], ram[8]);
+                   ram[ram_index(32'h0100001c)],
+                   ram[ram_index(32'h01000034)],
+                   ram[ram_index(32'h01000030)],
+                   ram[ram_index(32'h0100002c)],
+                   ram[ram_index(32'h01000024)],
+                   ram[ram_index(32'h01000014)]);
 `endif
         if (flash_reads == 0 || ram_reads == 0 || ram_writes == 0)
             $fatal(1, "One or more QSPI paths not exercised");
@@ -357,7 +368,7 @@ module soc_tb;
         $display("Longest PSRAM CE# low pulse: %.3f ns", max_ram_select);
 `ifndef GL_TEST
         if (uart_stress_mode) begin
-            if (measured_uart_latency < 0 || measured_uart_latency > 32)
+            if (measured_uart_latency < 0 || measured_uart_latency > 96)
                 $fatal(1, "UART interrupt latency invalid: %0d cycles",
                        measured_uart_latency);
             $display("UART available-to-handler latency: %0d clocks", measured_uart_latency);

@@ -56,7 +56,7 @@ module core_benchmark_tb;
         #1;
         if (fault != 3'd5)
             $fatal(1, "Benchmark ended with fault %0d", fault);
-        if (cycles > 16000)
+        if (cycles > 19500)
             $fatal(1, "Core benchmark regressed to %0d cycles", cycles);
 
         $display(
