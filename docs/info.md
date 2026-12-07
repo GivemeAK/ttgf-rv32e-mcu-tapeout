@@ -14,7 +14,7 @@ The SDK can use the following additional registers:
 |---|---|
 | `0x10000008` | Read and consume the oldest UART RX byte. Poll status before reading. |
 | `0x1000000c` | UART status: bit 0 available, bit 1 overrun. Write bit 1 as a word to clear overrun. |
-| `0x10000020` | Read the free-running 32-bit cycle counter. At 8 MHz, 8000 cycles equal 1 ms. |
+| `0x10000020` | Read the free-running 32-bit cycle counter. At 16 MHz, 16000 cycles equal 1 ms. |
 | `0x10000028` | Write any word to acknowledge the pending periodic machine-timer interrupt. |
 
 Run `make peripheral-test` for the UART FIFO and cycle counter regression.
@@ -34,7 +34,7 @@ The test ROM uses timer interrupts and `ecall` to switch between two stacks
 and task PCs. Run `make irq-test` to exercise timer delivery, UART interrupt
 delivery, context switching, and `mret`.
 
-At an 8 MHz project clock the controller supplies 4 MHz SCK. Flash reads use
+At a 16 MHz project clock the controller divides down to a 4 MHz SCK. Flash reads use
 EBh (1-4-4) with mode byte FFh and four dummy clocks. PSRAM uses EBh and 38h (1-4-4), retaining
 SPI command mode. A startup delay of 256 us precedes PSRAM reset-enable
 and reset (66h, 99h). Flash must have QE enabled as on the official Pmod.
@@ -45,7 +45,7 @@ The SDK copies initialized data from Flash to PSRAM and clears BSS at boot.
 Compile with `make build/selftest.hex`, producing `build/selftest.bin`.
 Program and verify this binary at offset zero of the Pmod Flash using the
 Tiny Tapeout QSPI flashing guide. Release the programming host's BIDIR
-drivers before enabling the project. Set the project clock to 8 MHz and
+drivers before enabling the project. Set the project clock to 16 MHz and
 reset the ASIC. At the next power cycle the Flash image is retained.
 
 Monitor `uo[4]` at 115200 baud, 8N1 for `RV32E SELFTEST PASS`.

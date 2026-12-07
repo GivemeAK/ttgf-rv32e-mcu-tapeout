@@ -4,7 +4,7 @@
 module soc_tb;
     localparam BIT_NS = 8625;
     reg clk = 0;
-    always #62.5 clk = !clk;
+    always #31.25 clk = !clk;
     reg rst_n = 0, ena = 0;
     wire [7:0] uo_out, uio_out, uio_oe;
     reg uart_rx = 1;
@@ -35,6 +35,7 @@ module soc_tb;
     integer psram_reset_stage = 0;
     realtime boot_start;
     realtime selected_at, max_ram_select = 0;
+    realtime last_sck_rise = 0;
     integer flash_reads = 0, ram_reads = 0, ram_writes = 0;
     integer stress_iteration;
     integer stress_delay;
@@ -127,6 +128,15 @@ module soc_tb;
     end
     integer offset;
     reg [7:0] outgoing;
+    always @(negedge flash_cs_n or negedge ram_cs_n) last_sck_rise = 0;
+    always @(posedge sck) begin
+        if (rst_n && (!flash_cs_n || !ram_cs_n)) begin
+            if (last_sck_rise != 0 && ($realtime - last_sck_rise) != 250.0)
+                $fatal(1, "QSPI SCK period is %0.3f ns, expected 250 ns",
+                       $realtime - last_sck_rise);
+            last_sck_rise = $realtime;
+        end
+    end
     always @(negedge sck) begin
         if ((!flash_cs_n || !ram_cs_n) && command != 8'h38 &&
             edges >= header && edges < header + data_count) begin
@@ -326,8 +336,8 @@ module soc_tb;
                      flash_reads, ram_reads, ram_writes);
             $finish;
         end
-        $display("Boot to first UART byte: %0.0f cycles", (first_uart_edge - boot_start) / 125.0);
-        $display("Boot to halt: %0.0f cycles", ($realtime - boot_start) / 125.0);
+        $display("Boot to first UART byte: %0.0f cycles", (first_uart_edge - boot_start) / 62.5);
+        $display("Boot to halt: %0.0f cycles", ($realtime - boot_start) / 62.5);
         repeat (2) @(negedge clk);
         if (uo_out[6] !== 1'b1 || character_count != expected_characters ||
             output_text !== expected_text)

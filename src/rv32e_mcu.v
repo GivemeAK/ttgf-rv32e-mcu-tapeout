@@ -2,7 +2,8 @@
 
 module rv32e_mcu #(
     parameter integer CLK_HZ = 8_000_000,
-    parameter integer BAUD = 115_200
+    parameter integer BAUD = 115_200,
+    parameter integer TIMER_HZ = 122
 ) (
     input wire clk, rst_n, uart_in,
     input wire [7:0] gpio_in,
@@ -73,7 +74,7 @@ module rv32e_mcu #(
         .halted(halted),
         .fault(fault)
     );
-    qspi_memory memory (
+    qspi_memory #(.CLK_HZ(CLK_HZ), .SCK_HZ(4_000_000)) memory (
         .clk(clk), .rst_n(rst_n), .valid(valid && memory_selected),
         .power_ready(power_ready), .initialized(memory_initialized),
         .flash(flash_selected), .instruction_fetch(instruction_fetch), .addr(flash_selected ? addr[23:0] : {1'b0, addr[22:0]}),
@@ -91,18 +92,30 @@ module rv32e_mcu #(
         .clear_overrun(ready && word_write && rx_status_selected && write_data[1]),
         .data(rx_data), .available(rx_available), .overrun(rx_overrun)
     );
+    localparam integer TIMER_CYCLES = (CLK_HZ + TIMER_HZ / 2) / TIMER_HZ;
+    localparam integer TIMER_WIDTH = $clog2(TIMER_CYCLES);
+    localparam integer POWER_READY_CYCLES =
+        (CLK_HZ / 1_000_000) * 256 +
+        ((CLK_HZ % 1_000_000) * 256 + 999_999) / 1_000_000;
+    reg [TIMER_WIDTH-1:0] timer_count;
     wire [31:0] next_counter = counter + 1'b1;
     always @(posedge clk) begin
         if (!rst_n) begin
             power_ready <= 0;
             timer_pending <= 0;
+            timer_count <= 0;
             counter <= 0;
             gpio_out <= 0;
         end else begin
-            power_ready <= power_ready || next_counter[11];
+            power_ready <= power_ready || counter == POWER_READY_CYCLES - 1;
             counter <= next_counter;
-            if (&counter[15:0]) timer_pending <= 1;
-            else if (ready && tick_ack_selected && word_write) timer_pending <= 0;
+            if (timer_count == TIMER_CYCLES - 1) begin
+                timer_count <= 0;
+                timer_pending <= 1;
+            end else begin
+                timer_count <= timer_count + 1'b1;
+            end
+            if (ready && tick_ack_selected && word_write) timer_pending <= 0;
             if (ready && gpio_out_selected && write_mask[0])
                 gpio_out <= write_data[7:0];
         end

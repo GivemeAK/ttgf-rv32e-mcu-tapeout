@@ -10,7 +10,7 @@
 #define configUSE_MALLOC_FAILED_HOOK            1
 #define configCHECK_FOR_STACK_OVERFLOW          2
 #define configUSE_16_BIT_TICKS                  0
-#define configCPU_CLOCK_HZ                      (8000000UL)
+#define configCPU_CLOCK_HZ                      (16000000UL)
 #define configTICK_RATE_HZ                      (122UL)
 #define configMAX_PRIORITIES                    (5)
 #define configMINIMAL_STACK_SIZE                (128)

@@ -2,7 +2,7 @@
 
 ## Scope
 
-This assessment covers the GF26E 3x2-tile revision running at an 8 MHz
+This assessment covers the GF26E 3x2-tile revision running at a 16 MHz
 project clock. The SoC boots from the
 official QSPI Flash/PSRAM Pmod, executes RV32E code from Flash, uses the
 first APS6404L as writable memory, and provides UART, GPIO, timer and
@@ -61,7 +61,7 @@ GDS generation and Tiny Tapeout precheck at:
 The aggregate STA summary reports seven external-input setup violations,
 with a worst slack of -0.743 ns. The paths originate at the `ena` input.
 All register-to-register setup and hold checks pass. The runtime clock is
-8 MHz, while the integration flow applies tighter characterization limits.
+16 MHz, while the integration flow applies tighter characterization limits.
 
 The local mapped-area figures use Yosys 0.9 with the GF180MCU
 `mcu7t5v0` typical library. They establish the relative effect of the

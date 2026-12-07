@@ -6,11 +6,11 @@ official Tiny Tapeout QSPI Flash/PSRAM Pmod with a W25Q128JV-compatible
 23LC512 single-SPI SRAM used by the earlier prototype.
 
 Confirm the delivered board revision and continuity before applying power.
-The board must use 3.3 V logic and provide an 8 MHz project clock.
+The board must use 3.3 V logic and provide a 16 MHz project clock.
 
 | ASIC signal | External connection |
 |---|---|
-| `clk` | 8 MHz project clock |
+| `clk` | 16 MHz project clock |
 | `rst_n` | Active-low Tiny Tapeout reset |
 | `ena` | Tiny Tapeout design enable |
 | `uio[0]` | Flash active-low CS |

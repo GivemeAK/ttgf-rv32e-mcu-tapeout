@@ -1,6 +1,6 @@
 # Rivulet: A QSPI-Native RV32E MCU
 
-The 8 MHz Rivulet RV32E MCU boots from W25Q128JV Flash on the official Tiny Tapeout QSPI
+The 16 MHz Rivulet RV32E MCU boots from W25Q128JV Flash on the official Tiny Tapeout QSPI
 Pmod. A two-entry instruction cache keeps adjacent 8-byte Flash lines resident
 while executing short loops. The first APS6404L is used as PSRAM. Firmware
 survives power-off in Flash. The SDK reconstructs its writable data in PSRAM
