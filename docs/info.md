@@ -9,6 +9,9 @@ merges consecutive enabled bytes within each CPU write into one transaction.
 
 UART RX is on `ui[3]` and TX is on `uo[4]`, both at 115200 baud (8N1).
 For normal firmware operation, keep `ui[0]` low.
+The external `rst_n` input resets the core directly. `ena` controls whether the
+bidirectional QSPI pins are driven, so the host must enable the design before
+releasing reset.
 The SDK can use the following additional registers:
 
 | Address | Operation |

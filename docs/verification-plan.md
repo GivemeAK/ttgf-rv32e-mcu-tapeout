@@ -119,6 +119,10 @@ core's existing halted state and uses the same UART transmitter without
 duplicating the PC, instruction or address registers or adding a wide
 debug-output mux.
 
+The core uses the primary `rst_n` input directly. The separate `ena` input
+gates the bidirectional bus drivers. This avoids treating `ena` as a
+high-fanout combinational reset-data path during timing analysis.
+
 There is still no JTAG or trace buffer. Boot remains dependent on external
 Flash, external PSRAM and the QSPI controller. The stackless firmware POST
 prints `F`, `R`, `D`, `B` and `S` stage markers before ordinary C runtime
