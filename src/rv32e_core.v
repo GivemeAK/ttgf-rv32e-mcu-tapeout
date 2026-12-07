@@ -17,9 +17,23 @@ module rv32e_core (
 );
     localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2, WRITEBACK = 3'd3,
                HALT = 3'd4, DECODE = 3'd5;
+    localparam [5:0] FETCH_PHASE = 6'b000001, EXECUTE_PHASE = 6'b000010,
+                     MEMORY_PHASE = 6'b000100, WRITEBACK_PHASE = 6'b001000,
+                     HALT_PHASE = 6'b010000, DECODE_PHASE = 6'b100000;
     localparam ILLEGAL = 3'd1, MISALIGNED = 3'd2, BUS_ERROR = 3'd3,
                ECALL = 3'd4, BREAKPOINT = 3'd5;
-    reg [2:0] state;
+    reg [5:0] phase;
+    wire state_fetch = phase[0];
+    wire state_execute = phase[1];
+    wire state_memory = phase[2];
+    wire state_writeback = phase[3];
+    wire state_halt = phase[4];
+    wire state_decode = phase[5];
+    wire [2:0] state = state_fetch ? FETCH :
+                           state_execute ? EXECUTE :
+                           state_memory ? MEMORY :
+                           state_writeback ? WRITEBACK :
+                           state_halt ? HALT : DECODE;
     reg [31:0] pc, instruction;
     wire [31:0] registers [0:15];
     assign registers[0] = 32'b0;
@@ -79,7 +93,7 @@ module rv32e_core (
     reg global_ie, previous_ie, timer_ie, uart_ie;
     reg cause_async, cause_timer;
     wire take_uart = uart_irq && uart_ie;
-    wire take_irq = state == DECODE && vector_armed && global_ie && (take_uart || (timer_irq && timer_ie));
+    wire take_irq = state_decode && vector_armed && global_ie && (take_uart || (timer_irq && timer_ie));
     wire [11:0] csr = instruction[31:20];
     wire csr_instruction = instruction[6:0] == 7'h73 && funct3 != 0;
     wire csr_immediate = funct3[2];
@@ -111,12 +125,12 @@ module rv32e_core (
                           funct3[1:0] == 2 ? csr_value | csr_source :
                           csr_value & ~csr_source;
 
-    assign instruction_fetch = state == FETCH;
-    assign valid = rst_n && (state == FETCH || state == MEMORY);
-    assign halted = state == HALT;
+    assign instruction_fetch = state_fetch;
+    assign valid = rst_n && (state_fetch || state_memory);
+    assign halted = state_halt;
     assign write_data = memory_data;
-    assign write_mask = state == MEMORY ? memory_mask : 4'b0;
-    always @* addr = state == MEMORY ? {memory_address[31:2], 2'b00} : pc;
+    assign write_mask = state_memory ? memory_mask : 4'b0;
+    always @* addr = state_memory ? {memory_address[31:2], 2'b00} : pc;
 
     reg [31:0] next_pc, result, effective_address;
     reg [3:0] store_mask;
@@ -251,9 +265,9 @@ module rv32e_core (
     end
     assign register_write_dest = writeback_destination;
     assign register_write_data = writeback_data;
-    assign register_write = state == WRITEBACK && writeback_valid;
+    assign register_write = state_writeback && writeback_valid;
 
-    wire take_ecall = state == EXECUTE && vector_armed && exception == ECALL;
+    wire take_ecall = state_execute && vector_armed && exception == ECALL;
     always @(posedge clk) begin
         if (!rst_n) begin
             vector_armed <= 0;
@@ -270,7 +284,7 @@ module rv32e_core (
             global_ie <= 0;
             cause_async <= take_irq;
             cause_timer <= take_irq && !take_uart;
-        end else if (state == EXECUTE && exception == 0) begin
+        end else if (state_execute && exception == 0) begin
             if (is_mret) begin
                 global_ie <= previous_ie;
                 previous_ie <= 1;
@@ -288,26 +302,27 @@ module rv32e_core (
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            state <= FETCH;
+            phase <= FETCH_PHASE;
             pc <= 0;
             writeback_data <= 0;
             writeback_destination <= 0;
             writeback_valid <= 0;
             fault <= 0;
-        end else case (state)
-            FETCH: if (ready) begin
+        end else if (state_fetch) begin
+            if (ready) begin
                 if (error) begin
                     fault <= BUS_ERROR;
-                    state <= HALT;
+                    phase <= HALT_PHASE;
                 end else begin
                     instruction <= read_data;
-                    state <= DECODE;
+                    phase <= DECODE_PHASE;
                 end
             end
-            // At DECODE the fetch has completed and no data request is in flight.
-            DECODE: if (take_irq) begin
+        // At DECODE the fetch has completed and no data request is in flight.
+        end else if (state_decode) begin
+            if (take_irq) begin
                 pc <= TRAP_VECTOR;
-                state <= FETCH;
+                phase <= FETCH_PHASE;
             end else begin
                 a <= csr_instruction && csr_immediate ?
                      {27'b0, instruction[19:15]} : rs1_value;
@@ -317,52 +332,52 @@ module rv32e_core (
                 add_low <= {1'b0, rs1_value[15:0]} + {1'b0, add_rhs[15:0]} +
                            {16'b0, subtract};
                 add_rhs_high <= add_rhs[31:16];
-                state <= EXECUTE;
+                phase <= EXECUTE_PHASE;
             end
-            EXECUTE: begin
-                if (take_ecall) begin
-                    writeback_valid <= 0;
-                    pc <= TRAP_VECTOR;
-                    state <= FETCH;
-                end else if (exception != 0) begin
-                    writeback_valid <= 0;
-                    fault <= exception;
-                    state <= HALT;
-                end else if (access_memory) begin
-                    memory_address <= effective_address;
-                    memory_data <= b << {effective_address[1:0], 3'b0};
-                    memory_mask <= store ? store_mask : 4'b0;
-                    memory_kind <= funct3;
-                    memory_destination <= store ? 4'b0 : rd[3:0];
-                    writeback_valid <= 0;
-                    state <= MEMORY;
-                end else begin
-                    writeback_data <= result;
-                    writeback_destination <= rd[3:0];
-                    writeback_valid <= uses_rd && rd != 0;
-                    pc <= next_pc;
-                    state <= (uses_rd && rd != 0) ? WRITEBACK : FETCH;
-                end
+        end else if (state_execute) begin
+            if (take_ecall) begin
+                writeback_valid <= 0;
+                pc <= TRAP_VECTOR;
+                phase <= FETCH_PHASE;
+            end else if (exception != 0) begin
+                writeback_valid <= 0;
+                fault <= exception;
+                phase <= HALT_PHASE;
+            end else if (access_memory) begin
+                memory_address <= effective_address;
+                memory_data <= b << {effective_address[1:0], 3'b0};
+                memory_mask <= store ? store_mask : 4'b0;
+                memory_kind <= funct3;
+                memory_destination <= store ? 4'b0 : rd[3:0];
+                writeback_valid <= 0;
+                phase <= MEMORY_PHASE;
+            end else begin
+                writeback_data <= result;
+                writeback_destination <= rd[3:0];
+                writeback_valid <= uses_rd && rd != 0;
+                pc <= next_pc;
+                phase <= (uses_rd && rd != 0) ? WRITEBACK_PHASE : FETCH_PHASE;
             end
-            MEMORY: if (ready) begin
+        end else if (state_memory) begin
+            if (ready) begin
                 if (error) begin
                     writeback_valid <= 0;
                     fault <= BUS_ERROR;
-                    state <= HALT;
+                    phase <= HALT_PHASE;
                 end else begin
                     writeback_data <= load_result;
                     writeback_destination <= memory_destination;
                     writeback_valid <= memory_destination != 0;
                     pc <= pc + 4;
-                    state <= (memory_destination != 0) ? WRITEBACK : FETCH;
+                    phase <= (memory_destination != 0) ? WRITEBACK_PHASE : FETCH_PHASE;
                 end
             end
-            WRITEBACK: begin
-                writeback_valid <= 0;
-                state <= FETCH;
-            end
-            default: state <= HALT;
-        endcase
+        end else if (state_writeback) begin
+            writeback_valid <= 0;
+            phase <= FETCH_PHASE;
+        end else begin
+            phase <= HALT_PHASE;
+        end
     end
 
 `ifdef FORMAL
@@ -370,6 +385,9 @@ module rv32e_core (
         if (rst_n) begin
             assert (registers[0] == 32'b0);
             assert (state != 3'd7);
+            assert (phase == FETCH_PHASE || phase == EXECUTE_PHASE ||
+                    phase == MEMORY_PHASE || phase == WRITEBACK_PHASE ||
+                    phase == HALT_PHASE || phase == DECODE_PHASE);
             assert (!register_write || register_write_dest != 4'd0);
             assert (!cause_timer || cause_async);
         end
