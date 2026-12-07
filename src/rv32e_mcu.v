@@ -31,6 +31,10 @@ module rv32e_mcu #(
     wire gpio_out_selected = addr == 32'h10000010;
     wire gpio_in_selected = addr == 32'h10000014;
     wire counter_selected = addr == 32'h10000020;
+    wire timer_compare_selected = addr == 32'h1000002c;
+    wire timer_status_selected = addr == 32'h10000030;
+    wire mcu_status_selected = addr == 32'h10000040;
+    wire fault_pc_selected = addr == 32'h10000044;
     wire rx_data_selected = addr == 32'h10000008;
     wire rx_status_selected = addr == 32'h1000000c;
     wire reading = write_mask == 0;
@@ -39,6 +43,9 @@ module rv32e_mcu #(
     wire [7:0] rx_data;
     wire tick_ack_selected = addr == 32'h10000028;
     reg timer_pending;
+    reg [15:0] timer_compare;
+    reg timer_armed;
+    wire [23:0] core_fault_pc;
     wire uart_write = uart_data_selected && write_mask[0];
     reg [31:0] counter;
 
@@ -48,6 +55,9 @@ module rv32e_mcu #(
                              (tick_ack_selected && word_write) ||
                              (reading && (uart_status_selected || gpio_in_selected ||
                                           counter_selected || rx_data_selected)) ||
+                             ((reading || word_write) &&
+                              (timer_compare_selected || timer_status_selected)) ||
+                             (reading && (mcu_status_selected || fault_pc_selected)) ||
                              ((reading || word_write) && rx_status_selected));
     assign read_data = memory_selected ? ram_data :
                        rx_data_selected ? {24'b0, rx_data} :
@@ -55,6 +65,10 @@ module rv32e_mcu #(
                        uart_status_selected ? {31'b0, !uart_busy} :
                        gpio_in_selected ? {24'b0, gpio_in} :
                        gpio_out_selected ? {24'b0, gpio_out} :
+                       timer_compare_selected ? {16'b0, timer_compare} :
+                       timer_status_selected ? {30'b0, timer_pending, timer_armed} :
+                       mcu_status_selected ? {28'b0, fault, halted} :
+                       fault_pc_selected ? {8'b0, core_fault_pc} :
                        counter;
 
     rv32e_core core (
@@ -71,7 +85,8 @@ module rv32e_mcu #(
         .error(error),
         .read_data(read_data),
         .halted(halted),
-        .fault(fault)
+        .fault(fault),
+        .fault_pc(core_fault_pc)
     );
     qspi_memory memory (
         .clk(clk), .rst_n(rst_n), .valid(valid && memory_selected),
@@ -92,16 +107,28 @@ module rv32e_mcu #(
         .data(rx_data), .available(rx_available), .overrun(rx_overrun)
     );
     wire [31:0] next_counter = counter + 1'b1;
+    wire timer_match = timer_armed && counter[15:0] == timer_compare;
+    wire timer_disarm_write =
+        ready && word_write && timer_status_selected && !write_data[0];
     always @(posedge clk) begin
         if (!rst_n) begin
             power_ready <= 0;
             timer_pending <= 0;
+            timer_compare <= 16'hffff;
+            timer_armed <= 0;
             counter <= 0;
             gpio_out <= 0;
         end else begin
             power_ready <= power_ready || next_counter[11];
             counter <= next_counter;
-            if (&counter[15:0]) timer_pending <= 1;
+            if (ready && word_write && timer_compare_selected)
+                timer_compare <= write_data[15:0];
+            if (ready && word_write && timer_status_selected)
+                timer_armed <= write_data[0];
+            if (timer_match && !timer_disarm_write) begin
+                timer_pending <= 1;
+                timer_armed <= 0;
+            end else if (!timer_armed && &counter[15:0]) timer_pending <= 1;
             else if (ready && tick_ack_selected && word_write) timer_pending <= 0;
             if (ready && gpio_out_selected && write_mask[0])
                 gpio_out <= write_data[7:0];

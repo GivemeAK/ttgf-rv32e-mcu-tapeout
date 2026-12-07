@@ -9,6 +9,7 @@ module alu_vectors_tb;
     wire [31:0] addr, write_data;
     wire [3:0] write_mask;
     wire [2:0] fault;
+    wire [23:0] fault_pc;
     wire ready = valid;
     wire error = 0;
     reg [31:0] program_words [0:3074];

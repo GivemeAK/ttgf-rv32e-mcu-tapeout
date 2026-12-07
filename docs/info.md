@@ -16,6 +16,18 @@ The SDK can use the following additional registers:
 | `0x1000000c` | UART status: bit 0 available, bit 1 overrun. Write bit 1 as a word to clear overrun. |
 | `0x10000020` | Read the free-running 32-bit cycle counter. At 8 MHz, 8000 cycles equal 1 ms. |
 | `0x10000028` | Write any word to acknowledge the pending periodic machine-timer interrupt. |
+| `0x1000002c` | One-shot timer compare value. The upper 16 bits are ignored. |
+| `0x10000030` | Timer status. Read bit 0 for armed and bit 1 for pending. Write bit 0 to arm or clear it to disarm. |
+| `0x10000040` | MCU status: bit 0 halted, bits 3:1 fault reason. |
+| `0x10000044` | PC captured at the most recent hard fault or EBREAK. |
+
+The reset default retains the 65,536-cycle periodic tick used by the
+existing FreeRTOS port. To schedule a programmable one-shot event, write
+the desired low 16 bits of the cycle counter to `0x1000002c`, then write
+`1` to `0x10000030`. A match sets pending, raises the timer interrupt, and
+automatically clears armed. Acknowledge pending through `0x10000028`.
+Intervals longer than 65,535 cycles can be formed by chaining events.
+The last HALT PC is latched for post-mortem reporting over the UART.
 
 Run `make peripheral-test` for the UART FIFO and cycle counter regression.
 

@@ -18,7 +18,8 @@ RTL = src/rv32e_core.v src/qspi_memory.v src/rv32e_mcu.v src/uart_tx.sv src/uart
 .PHONY: test irq-test core-test alu-test formal-test random-diff-test \
 	spike-diff-test uart-rx-test qspi-stress-test reset-stress-test irq-boundary-test \
 	csr-immediate-test core-benchmark-test memory-benchmark-test irq-priority-test \
-	uart-stress-test freertos-test gate-test peripheral-test perf-test
+	timer-compare-test fault-capture-test uart-stress-test freertos-test \
+	gate-test peripheral-test perf-test
 test: core-test $(BUILD)/selftest.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/soc-test $(RTL) test/soc_tb.sv
 	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex) $(SIM_ARGS)
@@ -66,6 +67,14 @@ core-benchmark-test: | $(BUILD)
 memory-benchmark-test: $(BUILD)/memory_benchmark.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/memory-benchmark-test $(RTL) test/soc_tb.sv
 	vvp $(BUILD)/memory-benchmark-test +image=$< +size=$$(wc -l < $<) +memory-benchmark
+
+timer-compare-test: $(BUILD)/timer_compare.hex
+	iverilog -g2012 -s soc_tb -o $(BUILD)/timer-compare-test $(RTL) test/soc_tb.sv
+	vvp $(BUILD)/timer-compare-test +image=$< +size=$$(wc -l < $<) +timer-compare
+
+fault-capture-test: $(BUILD)/fault_capture_test.hex
+	iverilog -g2012 -s soc_tb -o $(BUILD)/fault-capture-test $(RTL) test/soc_tb.sv
+	vvp $(BUILD)/fault-capture-test +image=$< +size=$$(wc -l < $<) +fault-capture
 
 spike-diff-test: random-diff-test
 	python3 test/spike_diff.py --random-dir $(BUILD)/random-diff --spike $(SPIKE) --march $(SPIKE_MARCH) --count 4
@@ -152,6 +161,12 @@ $(BUILD)/selftest.elf: sdk/start.S sdk/selftest.c sdk/memory.ld | $(BUILD)
 
 $(BUILD)/memory_benchmark.elf: sdk/start.S test/memory_benchmark.c sdk/memory.ld | $(BUILD)
 	$(CROSS)gcc $(FIRMWARE_CPPFLAGS) $(ARCH) $(ARCH_EXTRA) $(FIRMWARE_OPT) -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S test/memory_benchmark.c -o $@
+
+$(BUILD)/timer_compare.elf: sdk/start.S test/timer_compare.c sdk/memory.ld | $(BUILD)
+	$(CROSS)gcc $(FIRMWARE_CPPFLAGS) $(ARCH) $(ARCH_EXTRA) $(FIRMWARE_OPT) -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S test/timer_compare.c -o $@
+
+$(BUILD)/fault_capture_test.elf: sdk/start.S test/fault_capture_test.c sdk/memory.ld | $(BUILD)
+	$(CROSS)gcc $(FIRMWARE_CPPFLAGS) $(ARCH) $(ARCH_EXTRA) $(FIRMWARE_OPT) -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S test/fault_capture_test.c -o $@
 
 $(BUILD)/%.hex: $(BUILD)/%.elf
 	$(CROSS)objcopy -O binary $< $(basename $@).bin

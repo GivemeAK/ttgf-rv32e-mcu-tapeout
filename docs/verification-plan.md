@@ -33,10 +33,12 @@ evidence and does not replace a passing Tiny Tapeout run.
 | UART available-to-handler latency | 15 clocks |
 | Optimized firmware build | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switch | Pass |
+| Programmable one-shot timer compare | Pass |
+| Hard-fault PC capture | Pass |
 | Official FreeRTOS RV32E port | Pass, pinned V11.3.3 |
 | Core execution benchmark | 15,009 cycles, previously 19,011 |
 | PSRAM ordered-store benchmark | 14,027 cycles, previously 14,291 |
-| Local GF180 mapped cell area | 187,452.5 um^2, previously 194,321.3 |
+| Local GF180 mapped cell area | 197,873.1 um^2, CPU-retire baseline was 189,983.6 |
 | Local GF180 post-synthesis gate-level SoC | Pass |
 | Tang Primer 25K base, interrupt, and RAM hardware tests | Pass |
 | GF180 GDS for the revised RTL | Pass |

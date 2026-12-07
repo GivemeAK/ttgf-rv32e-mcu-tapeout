@@ -6,6 +6,8 @@
 #define RX_STATUS MMIO(0x1000000c)
 #define CYCLES MMIO(0x10000020)
 #define TICK_ACK MMIO(0x10000028)
+#define TIMER_COMPARE MMIO(0x1000002c)
+#define TIMER_STATUS MMIO(0x10000030)
 
 static uint32_t high_stack[160] __attribute__((aligned(16)));
 static uint32_t *low_frame, *high_frame;
@@ -34,6 +36,10 @@ uint32_t *irq_dispatch(uint32_t *frame, uint32_t cause)
     case 0x80000007:
         TICK_ACK = 1;
         ++ticks;
+        if (ticks < 3) {
+            TIMER_COMPARE = (uint16_t)(CYCLES + 20u);
+            TIMER_STATUS = 1;
+        }
         low_frame = frame;
         return high_frame;
     case 11:
@@ -57,6 +63,8 @@ int main(void)
     while (!(RX_STATUS & 1)) {}
     if (received) failed = 1;
     TICK_ACK = 1;
+    TIMER_COMPARE = (uint16_t)(CYCLES + 20u);
+    TIMER_STATUS = 1;
     __asm__ volatile ("csrw mie, %0" :: "r"(0x880) : "memory");
     __asm__ volatile ("csrs mstatus, %0" :: "r"(8) : "memory");
     uint32_t local_progress = 0;

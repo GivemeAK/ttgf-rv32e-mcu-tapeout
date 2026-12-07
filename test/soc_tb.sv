@@ -251,6 +251,12 @@ module soc_tb;
         end else if ($test$plusargs("freertos")) begin
             expected_characters = 20;
             expected_text = {"RV32E FREERTOS PASS", 8'h0a};
+        end else if ($test$plusargs("timer-compare")) begin
+            expected_characters = 19;
+            expected_text = {"TIMER COMPARE PASS", 8'h0a};
+        end else if ($test$plusargs("fault-capture")) begin
+            expected_characters = 0;
+            expected_text = 0;
         end else begin
             expected_characters = 20;
             expected_text = {"RV32E SELFTEST PASS", 8'h0a};
@@ -313,6 +319,17 @@ module soc_tb;
         end
 `endif
         wait (halted);
+        if ($test$plusargs("fault-capture")) begin
+            if (dut.mcu.core.fault !== 3'd5 ||
+                {8'b0, dut.mcu.core.fault_pc} !== dut.mcu.core.pc)
+                $fatal(1, "Fault capture failed: cause=%0d pc=%h captured=%h",
+                       dut.mcu.core.fault,
+                       dut.mcu.core.pc,
+                       dut.mcu.core.fault_pc);
+            $display("Fault capture PASS: pc=%h cause=%0d",
+                     {8'b0, dut.mcu.core.fault_pc}, dut.mcu.core.fault);
+            $finish;
+        end
         if ($test$plusargs("memory-benchmark")) begin
             if (ram_word(32'h700) == 32'hdead0001)
                 $fatal(1, "PSRAM store benchmark data mismatch");
@@ -339,7 +356,8 @@ module soc_tb;
                    output_text, uo_out[1], uo_out[5], dut.mcu.core.pc,
                    ram[0], ram[4], ram[8]);
 `endif
-        if (flash_reads == 0 || ram_reads == 0 || ram_writes == 0)
+        if (!$test$plusargs("timer-compare") &&
+            (flash_reads == 0 || ram_reads == 0 || ram_writes == 0))
             $fatal(1, "One or more QSPI paths not exercised");
         $display("QSPI cold boot PASS: %s", output_text);
         $display("Flash quad reads: %0d; PSRAM quad reads: %0d; PSRAM quad writes: %0d",

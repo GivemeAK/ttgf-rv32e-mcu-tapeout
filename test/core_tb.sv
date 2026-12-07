@@ -9,6 +9,7 @@ module core_tb;
     wire [31:0] addr, write_data;
     wire [3:0] write_mask;
     wire [2:0] fault;
+    wire [23:0] fault_pc;
     reg [31:0] ram [0:127];
     reg [1:0] delay_count = 0;
     wire ready = valid && delay_count == 3;

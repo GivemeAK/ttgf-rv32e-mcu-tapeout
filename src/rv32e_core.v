@@ -13,7 +13,8 @@ module rv32e_core (
     input wire error,
     input wire [31:0] read_data,
     output wire halted,
-    output reg [2:0] fault
+    output reg [2:0] fault,
+    output reg [23:0] fault_pc
 );
     localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2,
                HALT = 3'd4, DECODE = 3'd5;
@@ -293,10 +294,12 @@ module rv32e_core (
             state <= FETCH;
             pc <= 0;
             fault <= 0;
+            fault_pc <= 0;
         end else case (state)
             FETCH: if (ready) begin
                 if (error) begin
                     fault <= BUS_ERROR;
+                    fault_pc <= pc[23:0];
                     state <= HALT;
                 end else begin
                     instruction <= read_data;
@@ -324,6 +327,7 @@ module rv32e_core (
                     state <= FETCH;
                 end else if (exception != 0) begin
                     fault <= exception;
+                    fault_pc <= pc[23:0];
                     state <= HALT;
                 end else if (access_memory) begin
                     memory_address <= effective_address;
@@ -340,6 +344,7 @@ module rv32e_core (
             MEMORY: if (ready) begin
                 if (error) begin
                     fault <= BUS_ERROR;
+                    fault_pc <= pc[23:0];
                     state <= HALT;
                 end else begin
                     pc <= pc + 4;
