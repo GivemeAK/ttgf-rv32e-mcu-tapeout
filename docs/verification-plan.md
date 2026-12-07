@@ -30,25 +30,42 @@ evidence and does not replace a passing Tiny Tapeout run.
 | UART FIFO overrun, clear and mid-frame reset | Pass |
 | Simultaneous timer and UART interrupt priority | Pass |
 | Interrupt pending around `mret` | Pass, 14 timing phases |
-| UART available-to-handler latency | 24 clocks |
+| UART available-to-handler latency | 15 clocks |
 | Optimized firmware build | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switch | Pass |
 | Official FreeRTOS RV32E port | Pass, pinned V11.3.3 |
-| Post-PnR gate-level SoC test for the revised RTL | Pending new GDS run |
-| GF180 GDS for the revised RTL | Pending |
-| Tiny Tapeout precheck for the revised RTL | Pending |
-| Previous-revision standard-cell area | 193,368.6 um^2 |
-| Previous-revision setup and hold violations | 0 |
-| Previous-revision detailed-routing DRC | 0 |
-| Previous-revision antenna violations | 0 |
-| Previous-revision LVS errors | 0 |
-| Previous-revision Magic DRC errors | 0 |
-| Previous-revision critical disconnected pins | 0 |
-| Previous-revision power-grid violations | 0 |
+| Core execution benchmark | 15,009 cycles, previously 19,011 |
+| PSRAM ordered-store benchmark | 14,027 cycles, previously 14,291 |
+| Local GF180 mapped cell area | 187,452.5 um^2, previously 194,321.3 |
+| Local GF180 post-synthesis gate-level SoC | Pass |
+| Tang Primer 25K base, interrupt, and RAM hardware tests | Pass |
+| GF180 GDS for the revised RTL | Pass |
+| Tiny Tapeout precheck for the revised RTL | Pass |
+| Revised standard-cell area | 270,280 um^2 |
+| Revised core utilization | 79.62% |
+| Revised detailed-routing wirelength | 709,561 um |
+| Revised detailed-routing DRC | 0 |
+| Revised antenna violations | 0 |
+| Revised LVS errors | 0 |
+| Revised Magic DRC errors | 0 |
+| Revised critical disconnected pins | 0 |
+| Revised power-grid violations | 0 |
+| Revised register-to-register setup and hold violations | 0 |
 
-The previous submitted revision passed GDS and precheck. The new QSPI
-write-lane and immediate-CSR fixes intentionally require a fresh GDS,
-precheck and timing run before they can be called release evidence.
+The revised GF180 implementation completed synthesis, placement, clock-tree
+synthesis, detailed routing, parasitic extraction, multi-corner timing,
+GDS generation and Tiny Tapeout precheck at:
+
+<https://github.com/GivemeAK/ttgf-rv32e-mcu/actions/runs/47675855781>
+
+The aggregate STA summary reports seven external-input setup violations,
+with a worst slack of -0.743 ns. The paths originate at the `ena` input.
+All register-to-register setup and hold checks pass. The runtime clock is
+8 MHz, while the integration flow applies tighter characterization limits.
+
+The local mapped-area figures use Yosys 0.9 with the GF180MCU
+`mcu7t5v0` typical library. They establish the relative effect of the
+change but do not replace the Tiny Tapeout LibreLane/OpenROAD reports.
 
 ## Risk assessment
 

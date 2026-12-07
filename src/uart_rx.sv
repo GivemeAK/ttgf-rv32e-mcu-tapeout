@@ -53,12 +53,12 @@ module uart_rx #(
             endcase
             if (state == IDLE) begin
                 if (!sampled_in) begin
-                    ticks <= TICK_WIDTH'(BIT_TICKS / 2 - 1);
+                    ticks <= BIT_TICKS / 2 - 1;
                     state <= START;
                 end
             end else if (ticks != 0) ticks <= ticks - 1'b1;
             else begin
-                ticks <= TICK_WIDTH'(BIT_TICKS - 1);
+                ticks <= BIT_TICKS - 1;
                 case (state)
                     START: begin
                         bit_index <= 0;

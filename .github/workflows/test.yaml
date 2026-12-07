@@ -22,7 +22,7 @@ jobs:
             yosys
 
       - name: Run core and ALU regressions
-        run: make -B core-test alu-test
+        run: make -B core-test alu-test core-benchmark-test
 
       - name: Run bounded formal checks
         run: make -B formal-test
@@ -34,7 +34,7 @@ jobs:
         run: make -B uart-rx-test qspi-stress-test reset-stress-test irq-boundary-test csr-immediate-test
 
       - name: Run bare-metal and peripheral regressions
-        run: make -B test peripheral-test perf-test
+        run: make -B test peripheral-test memory-benchmark-test perf-test
 
       - name: Run timer, UART and context-switch regression
         run: make -B irq-test irq-priority-test uart-stress-test

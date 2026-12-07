@@ -57,7 +57,22 @@ module rv32e_mcu #(
                        gpio_out_selected ? {24'b0, gpio_out} :
                        counter;
 
-    rv32e_core core (.rst_n(core_reset_n), .timer_irq(timer_pending), .uart_irq(rx_available), .*);
+    rv32e_core core (
+        .clk(clk),
+        .rst_n(core_reset_n),
+        .timer_irq(timer_pending),
+        .uart_irq(rx_available),
+        .valid(valid),
+        .instruction_fetch(instruction_fetch),
+        .addr(addr),
+        .write_data(write_data),
+        .write_mask(write_mask),
+        .ready(ready),
+        .error(error),
+        .read_data(read_data),
+        .halted(halted),
+        .fault(fault)
+    );
     qspi_memory memory (
         .clk(clk), .rst_n(rst_n), .valid(valid && memory_selected),
         .power_ready(power_ready), .initialized(memory_initialized),

@@ -145,7 +145,8 @@ module soc_tb;
              command == 8'h38 ? (edges < header + 2 || edges > header + 8 ||
                                   (edges - header) % 2 != 0) :
              edges != header + data_count))
-            $fatal(1, "Wrong QSPI edge count: %0d", edges);
+            $fatal(1, "Wrong QSPI edge count: %0d command=%02x header=%0d",
+                   edges, command, header);
         if (rst_n && edges > 0 && !selected_flash) begin
             if ($realtime - selected_at > max_ram_select)
                 max_ram_select = $realtime - selected_at;
@@ -304,11 +305,27 @@ module soc_tb;
                     dut.mcu.core.fault,
                     dut.mcu.core.pc
                 );
-            $display("RV32E FreeRTOS task, queue, timer, and stack-check PASS");
+            $display(
+                "RV32E FreeRTOS task, queue, timer, and stack-check PASS at %0t ns",
+                $time
+            );
             $finish;
         end
 `endif
         wait (halted);
+        if ($test$plusargs("memory-benchmark")) begin
+            if (ram_word(32'h700) == 32'hdead0001)
+                $fatal(1, "PSRAM store benchmark data mismatch");
+            if (ram_word(32'h700) == 0)
+                $fatal(1, "PSRAM store benchmark did not record a duration");
+            $display(
+                "PSRAM store benchmark PASS: 64 words in %0d cycles",
+                ram_word(32'h700)
+            );
+            $display("Benchmark traffic: %0d Flash reads, %0d PSRAM reads, %0d PSRAM writes",
+                     flash_reads, ram_reads, ram_writes);
+            $finish;
+        end
         $display("Boot to first UART byte: %0.0f cycles", (first_uart_edge - boot_start) / 125.0);
         $display("Boot to halt: %0.0f cycles", ($realtime - boot_start) / 125.0);
         repeat (2) @(negedge clk);

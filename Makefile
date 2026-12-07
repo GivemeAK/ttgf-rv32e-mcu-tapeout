@@ -17,8 +17,8 @@ RTL = src/rv32e_core.v src/qspi_memory.v src/rv32e_mcu.v src/uart_tx.sv src/uart
 
 .PHONY: test irq-test core-test alu-test formal-test random-diff-test \
 	spike-diff-test uart-rx-test qspi-stress-test reset-stress-test irq-boundary-test \
-	csr-immediate-test irq-priority-test uart-stress-test freertos-test \
-	gate-test peripheral-test perf-test
+	csr-immediate-test core-benchmark-test memory-benchmark-test irq-priority-test \
+	uart-stress-test freertos-test gate-test peripheral-test perf-test
 test: core-test $(BUILD)/selftest.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/soc-test $(RTL) test/soc_tb.sv
 	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex) $(SIM_ARGS)
@@ -58,6 +58,14 @@ random-diff-test: | $(BUILD)
 	python3 test/random_diff.py --output $(BUILD)/random-diff --count 4
 	iverilog -g2012 -s random_core_tb -o $(BUILD)/random-core-test src/rv32e_core.v test/random_core_tb.sv
 	for seed in 0 1 2 3; do vvp $(BUILD)/random-core-test +dir=$(BUILD)/random-diff/seed-$$seed; done
+
+core-benchmark-test: | $(BUILD)
+	iverilog -g2012 -s core_benchmark_tb -o $(BUILD)/core-benchmark-test src/rv32e_core.v test/core_benchmark_tb.sv
+	vvp $(BUILD)/core-benchmark-test
+
+memory-benchmark-test: $(BUILD)/memory_benchmark.hex
+	iverilog -g2012 -s soc_tb -o $(BUILD)/memory-benchmark-test $(RTL) test/soc_tb.sv
+	vvp $(BUILD)/memory-benchmark-test +image=$< +size=$$(wc -l < $<) +memory-benchmark
 
 spike-diff-test: random-diff-test
 	python3 test/spike_diff.py --random-dir $(BUILD)/random-diff --spike $(SPIKE) --march $(SPIKE_MARCH) --count 4
@@ -141,6 +149,9 @@ $(BUILD):
 
 $(BUILD)/selftest.elf: sdk/start.S sdk/selftest.c sdk/memory.ld | $(BUILD)
 	$(CROSS)gcc $(FIRMWARE_CPPFLAGS) $(ARCH) $(ARCH_EXTRA) $(FIRMWARE_OPT) -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S sdk/selftest.c -o $@
+
+$(BUILD)/memory_benchmark.elf: sdk/start.S test/memory_benchmark.c sdk/memory.ld | $(BUILD)
+	$(CROSS)gcc $(FIRMWARE_CPPFLAGS) $(ARCH) $(ARCH_EXTRA) $(FIRMWARE_OPT) -Wall -Wextra -ffreestanding -fno-pic -msmall-data-limit=0 -nostdlib -Wl,--no-relax,-T,sdk/memory.ld sdk/start.S test/memory_benchmark.c -o $@
 
 $(BUILD)/%.hex: $(BUILD)/%.elf
 	$(CROSS)objcopy -O binary $< $(basename $@).bin

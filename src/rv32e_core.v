@@ -16,15 +16,16 @@ module rv32e_core (
     output reg [2:0] fault
 );
     localparam FETCH = 3'd0, EXECUTE = 3'd1, MEMORY = 3'd2,
-               WRITEBACK = 3'd3, HALT = 3'd4, DECODE = 3'd5;
+               HALT = 3'd4, DECODE = 3'd5;
     localparam ILLEGAL = 3'd1, MISALIGNED = 3'd2, BUS_ERROR = 3'd3,
                ECALL = 3'd4, BREAKPOINT = 3'd5;
     reg [2:0] state;
     reg [31:0] pc, instruction;
     wire [31:0] registers [0:15];
     assign registers[0] = 32'b0;
-    reg [31:0] writeback_data;
-    reg [15:0] writeback_enable;
+    wire register_write;
+    wire [3:0] register_write_dest;
+    wire [31:0] register_write_data;
 
     // Separate result selection and destination decode from the register-file write.
     genvar register_index;
@@ -32,8 +33,9 @@ module rv32e_core (
         for (register_index = 1; register_index < 16; register_index = register_index + 1) begin : write_register
             reg [31:0] value;
             always @(posedge clk)
-                if (rst_n && writeback_enable[register_index])
-                    value <= writeback_data;
+                if (rst_n && register_write &&
+                    register_write_dest == register_index[3:0])
+                    value <= register_write_data;
             assign registers[register_index] = value;
         end
     endgenerate
@@ -244,6 +246,14 @@ module rv32e_core (
             default: load_result = load_value;
         endcase
     end
+    assign register_write_dest =
+        state == MEMORY ? memory_destination : rd[3:0];
+    assign register_write_data =
+        state == MEMORY ? load_result : result;
+    assign register_write =
+        (state == EXECUTE && exception == 0 && !access_memory &&
+         uses_rd && rd != 0) ||
+        (state == MEMORY && ready && !error && memory_destination != 0);
 
     wire take_ecall = state == EXECUTE && vector_armed && exception == ECALL;
     always @(posedge clk) begin
@@ -279,7 +289,6 @@ module rv32e_core (
     end
 
     always @(posedge clk) begin
-        writeback_enable <= 0;
         if (!rst_n) begin
             state <= FETCH;
             pc <= 0;
@@ -325,11 +334,7 @@ module rv32e_core (
                     state <= MEMORY;
                 end else begin
                     pc <= next_pc;
-                    if (uses_rd && rd != 0) begin
-                        writeback_enable <= 16'b1 << rd[3:0];
-                        writeback_data <= result;
-                        state <= WRITEBACK;
-                    end else state <= FETCH;
+                    state <= FETCH;
                 end
             end
             MEMORY: if (ready) begin
@@ -338,14 +343,9 @@ module rv32e_core (
                     state <= HALT;
                 end else begin
                     pc <= pc + 4;
-                    if (memory_destination != 0) begin
-                        writeback_enable <= 16'b1 << memory_destination;
-                        writeback_data <= load_result;
-                        state <= WRITEBACK;
-                    end else state <= FETCH;
+                    state <= FETCH;
                 end
             end
-            WRITEBACK: state <= FETCH;
             default: state <= HALT;
         endcase
     end
@@ -355,7 +355,8 @@ module rv32e_core (
         if (rst_n) begin
             assert (registers[0] == 32'b0);
             assert (state <= DECODE);
-            assert (!writeback_enable[0]);
+            assert (state != 3'd3);
+            assert (!register_write || register_write_dest != 4'd0);
             assert (!cause_timer || cause_async);
         end
     end
