@@ -21,8 +21,9 @@ RTL = src/rv32e_core.v src/debug_uart_packet.v src/qspi_memory.v src/rv32e_mcu.v
 .PHONY: test irq-test core-test alu-test formal-test random-diff-test \
 	spike-diff-test uart-rx-test qspi-stress-test reset-stress-test irq-boundary-test \
 	csr-immediate-test core-benchmark-test memory-benchmark-test irq-priority-test \
-	uart-stress-test freertos-test gate-test peripheral-test perf-test debug-halt-test
-test: core-test debug-halt-test $(BUILD)/selftest.hex
+	uart-stress-test freertos-test gate-test peripheral-test perf-test debug-halt-test \
+	debug-packet-test
+test: core-test debug-halt-test debug-packet-test $(BUILD)/selftest.hex
 	iverilog -g2012 -s soc_tb -o $(BUILD)/soc-test $(RTL) test/soc_tb.sv
 	vvp $(BUILD)/soc-test +image=$(BUILD)/selftest.hex +size=$$(wc -l < $(BUILD)/selftest.hex) $(SIM_ARGS)
 
@@ -53,6 +54,9 @@ debug-halt-test: | $(BUILD)
 	iverilog -g2012 -s debug_halt_tb -o $(BUILD)/debug-halt-test \
 		src/rv32e_core.v test/debug_halt_tb.sv
 	vvp $(BUILD)/debug-halt-test
+
+debug-packet-test:
+	python3 tools/decode_debug_packet.py --self-test
 
 alu-test: | $(BUILD)
 	python3 test/alu_vectors.py $(BUILD)/audit

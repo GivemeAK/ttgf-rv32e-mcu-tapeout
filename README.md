@@ -38,6 +38,8 @@ Illegal, misaligned, bus and unhandled trap faults trigger a 16-byte UART
 post-mortem packet after the CPU enters HALT. It contains the fault code,
 PC, instruction, last memory address, core state and XOR checksum. Intentional
 `ebreak` termination does not emit the binary packet.
+Decode a saved capture with
+`python3 tools/decode_debug_packet.py build/uart-capture.bin`.
 
 Install Make, Icarus Verilog, Python 3 and RV32E-capable RISC-V GCC/binutils.
 Run `make test alu-test`, or set `CROSS` to a custom toolchain prefix.
