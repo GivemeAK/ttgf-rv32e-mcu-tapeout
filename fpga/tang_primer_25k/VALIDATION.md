@@ -15,7 +15,10 @@ on `debug/qspi-fpga-harness` and does not alter the submitted silicon RTL.
 | `src/qspi_slave_model.v` | `4bf0e8ba256706a2cf37ca17426ffcdd250e70ebd8a289d9c3fe55ead9ed2039` |
 | `src/rv32e_fpga_soc.v` | `0b07d22d5377d29a8329dc35576fec7133b6fd485bd150ab899993dc5d0fb43a` |
 | `src/tang_primer_25k_top.v` | `02015ecdfc8e10734bf38424152f60258b7d0b07d694a442ab084037ed753a98` |
-| `src/boot_rom.v` | `89ae183e5374656c8389d8cf6d2c4d1a31a935210ebd76b3ff87d43e614c850c` |
+| `src/boot_rom.v` | `84b9b2f8427e3bcd71e375d7d9d8bb0c788ccaba07cc41daa6cdedcc23e5f3b3` |
+| `sdk/start.S` | `b55a5fa5faba50a5bfe44cec31d012d2db1c4b76bee1b7b7aba657bb6e668759` |
+| `test/bringup_post.c` | `4dbdcdf4629cb9d92c7ca96d2a96d0ddd31e550ba04d751e1f60df431678a98e` |
+| `fpga/qspi_pmod/preflight.py` | `42231b5fcd90ba8258a2145b06bc72b4280834396c7b8cd6b0ef8b9e066bef23` |
 
 ## Configuration
 
@@ -39,6 +42,7 @@ implements the Flash/PSRAM command and transfer timing.
 | Test | Simulation | Gowin PnR | Hardware |
 |---|---|---|---|
 | Full QSPI cold boot, line cache, PSRAM reset and UART | Pass | Pass | Pass |
+| Stackless `FRDBS` firmware POST | Pass | Pass | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switching | Pass | Pass | Pass |
 | 8 KiB word sweep plus half-word and byte-mask RAM test | Pass | Pass | Pass |
 | Blank-Flash fault diagnosis | Pass | N/A | Not injected in hardware |
@@ -57,6 +61,12 @@ after the host transmitted the expected `5Ah` UART byte.
 The final default image repeated the same success banner twice during a
 12-second capture, confirming the automatic full-SoC reboot path.
 
+The POST image completed every stage without a failure marker:
+
+```text
+FRDBSBOOT POST PASS
+```
+
 The RAM image separately printed:
 
 ```text
@@ -70,14 +80,14 @@ emulated QSPI PSRAM.
 
 | Resource | Usage | Utilization |
 |---|---:|---:|
-| Logic (LUT, ALU, ROM16) | 3,321 / 23,040 | 15% |
+| Logic (LUT, ALU, ROM16) | 3,356 / 23,040 | 15% |
 | Registers | 1,380 / 23,280 | 6% |
-| CLS | 2,427 / 11,520 | 22% |
+| CLS | 2,435 / 11,520 | 22% |
 | BSRAM | 32 / 56 | 58% |
 | I/O | 5 / 86 | 6% |
 
-The final default-image 50 MHz timing report has zero setup and hold
-violations. The reported maximum system-clock frequency is 56.562 MHz.
+The POST-image 50 MHz timing report has zero setup and hold violations. The
+reported maximum system-clock frequency is 52.237 MHz.
 
 All three volatile SRAM download operations completed successfully. No
 persistent Flash was modified.
