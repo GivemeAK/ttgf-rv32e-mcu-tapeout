@@ -1,6 +1,6 @@
-# Tiny Tapeout runs `ena` as an asynchronous device-enable control.
-# The host sequence enables the ASIC before releasing reset, so no
-# synchronous timing path starts at `ena`.
+# Tiny Tapeout runs `ena` and `rst_n` as asynchronous control inputs.
+# The host sequence enables the ASIC before releasing reset. Neither control
+# has a synchronous data-path relationship to the project clock.
 set input_delay_value [expr $::env(CLOCK_PERIOD) * $::env(IO_DELAY_CONSTRAINT) / 100.0]
 set output_delay_value [expr $::env(CLOCK_PERIOD) * $::env(IO_DELAY_CONSTRAINT) / 100.0]
 set cap_load [expr $::env(OUTPUT_CAP_LOAD) / 1000.0]
@@ -26,7 +26,7 @@ if { $clk_index >= 0 } {
 
 set_input_delay $input_delay_value -clock [get_clocks {clk}] $data_inputs
 set_output_delay $output_delay_value -clock [get_clocks {clk}] [all_outputs]
-set_false_path -from [get_ports {ena}]
+set_false_path -from [get_ports {ena rst_n}]
 
 set_driving_cell \
     -lib_cell [lindex [split $::env(SYNTH_DRIVING_CELL) "/"] 0] \

@@ -119,10 +119,10 @@ core's existing halted state and uses the same UART transmitter without
 duplicating the PC, instruction or address registers or adding a wide
 debug-output mux.
 
-The custom timing constraints model `ena` as an asynchronous device-enable
-control. The host sequence in `bring-up.md` enables the ASIC before releasing
-reset, so the `ena` control path has no synchronous timing relationship to
-the project clock.
+The custom timing constraints model `ena` and `rst_n` as asynchronous
+control inputs. The host sequence in `bring-up.md` enables the ASIC before
+releasing reset, so these control paths have no synchronous timing
+relationship to the project clock.
 
 There is still no JTAG or trace buffer. Boot remains dependent on external
 Flash, external PSRAM and the QSPI controller. The stackless firmware POST
