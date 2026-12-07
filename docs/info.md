@@ -9,6 +9,9 @@ merges consecutive enabled bytes within each CPU write into one transaction.
 
 UART RX is on `ui[3]` and TX is on `uo[4]`, both at 115200 baud (8N1).
 For normal firmware operation, keep `ui[0]` low.
+The `ena` input is an asynchronous device-enable control. The host must
+enable the design before releasing the active-low reset. The custom timing
+constraints therefore exclude `ena` from synchronous path analysis.
 The SDK can use the following additional registers:
 
 | Address | Operation |
