@@ -1,6 +1,9 @@
 CROSS ?= riscv64-unknown-elf-
 ARCH = -march=rv32e -mabi=ilp32e
-IRQ_ARCH = -march=rv32e -mabi=ilp32e
+IRQ_ARCH = $(shell $(CROSS)gcc -march=rv32e_zicsr -mabi=ilp32e -x c \
+	-c /dev/null -o /dev/null >/dev/null 2>&1 && \
+	echo "-march=rv32e_zicsr -mabi=ilp32e" || \
+	echo "-march=rv32e -mabi=ilp32e")
 BUILD ?= build
 FIRMWARE_CPPFLAGS ?=
 RTL = ../../src/rv32e_core.v ../../src/debug_uart_packet.v \

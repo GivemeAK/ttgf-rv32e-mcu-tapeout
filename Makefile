@@ -5,7 +5,10 @@ FIRMWARE_OPT ?= -Os
 SIM_ARGS ?=
 ARCH = -march=rv32e -mabi=ilp32e
 ARCH_EXTRA ?=
-IRQ_ARCH ?= -march=rv32e -mabi=ilp32e
+IRQ_ARCH ?= $(shell $(CROSS)gcc -march=rv32e_zicsr -mabi=ilp32e -x c \
+	-c /dev/null -o /dev/null >/dev/null 2>&1 && \
+	echo "-march=rv32e_zicsr -mabi=ilp32e" || \
+	echo "-march=rv32e -mabi=ilp32e")
 IRQ_ARCH_EXTRA ?=
 FREERTOS_DIR ?= build/FreeRTOS-Kernel
 FREERTOS_TAG ?= V11.3.3
