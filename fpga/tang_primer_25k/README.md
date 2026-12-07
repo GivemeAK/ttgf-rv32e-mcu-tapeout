@@ -28,6 +28,7 @@ Build and simulate from WSL:
 ```sh
 make -C fpga/tang_primer_25k firmware
 make -C fpga/tang_primer_25k simulate
+make -C fpga/tang_primer_25k simulate-post
 make -C fpga/tang_primer_25k simulate-irq
 make -C fpga/tang_primer_25k simulate-ram
 make -C fpga/tang_primer_25k simulate-faults
@@ -37,6 +38,16 @@ make -C fpga/tang_primer_25k simulate-faults
 
 - a blank Flash halts at `PC=0` with illegal-instruction fault 1
 - a stuck PSRAM produces an explicit `RV32E SELFTEST FAIL` UART message
+
+`simulate-post` exercises the stackless early firmware POST. Its complete UART
+record is:
+
+```text
+FRDBSBOOT POST PASS
+```
+
+The stage letters mean first Flash execution, PSRAM write/read, data copy,
+BSS clear and stack write/read. A `!` identifies the failing stage.
 
 Build the FPGA bitstream from this directory:
 

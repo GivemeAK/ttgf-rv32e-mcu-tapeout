@@ -51,7 +51,10 @@ module fpga_soc_tb;
     end
 
     initial begin
-        if ($test$plusargs("ram")) begin
+        if ($test$plusargs("post")) begin
+            expected = {"FRDBSBOOT POST PASS", 8'h0a};
+            expected_count = 20;
+        end else if ($test$plusargs("ram")) begin
             expected = {"FPGA RAM TEST PASS", 8'h0a};
             expected_count = 19;
         end else begin
