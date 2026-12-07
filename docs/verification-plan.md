@@ -31,6 +31,9 @@ evidence and does not replace a passing Tiny Tapeout run.
 | Simultaneous timer and UART interrupt priority | Pass |
 | Interrupt pending around `mret` | Pass, 14 timing phases |
 | UART available-to-handler latency | 15 clocks |
+| Debug HALT_REQUEST boundary and resume | Pass |
+| Eight-view PC/instruction/address debug pin mux | Pass |
+| Fatal-fault 16-byte UART post-mortem packet | Pass |
 | Optimized firmware build | Pass |
 | Timer interrupt, UART interrupt and `ecall` task switch | Pass |
 | Official FreeRTOS RV32E port | Pass, pinned V11.3.3 |
@@ -39,6 +42,8 @@ evidence and does not replace a passing Tiny Tapeout run.
 | Local GF180 mapped cell area | 187,452.5 um^2, previously 194,321.3 |
 | Local GF180 post-synthesis gate-level SoC | Pass |
 | Tang Primer 25K base, interrupt, and RAM hardware tests | Pass |
+| Tang Primer 25K full QSPI controller/device-model hardware boot | Pass |
+| Tang Primer 25K stackless `FRDBS` firmware POST | Pass |
 | GF180 GDS for the revised RTL | Pass |
 | Tiny Tapeout precheck for the revised RTL | Pass |
 | Revised standard-cell area | 270,280 um^2 |
@@ -109,10 +114,16 @@ The normal, peripheral, optimized and scheduler firmware pass in RTL and
 at the post-PnR gate level. This is enough to expect a successful boot
 when the external memories and board are correct.
 
-Debug visibility is limited. The design offers UART TX/RX, a small GPIO
-port, HALTED, and one aggregate FAULT pin. There is no JTAG or trace
-interface. Boot depends on external Flash, external PSRAM and the QSPI
-controller before useful firmware output is possible.
+The release candidate adds a synchronized instruction-boundary
+`HALT_REQUEST`, a pin-selected view of PC, instruction, memory address and
+core state, and a TX-only post-mortem packet. The packet observes the core's
+existing halted state and uses the same UART transmitter without duplicating
+the PC, instruction or address registers.
+
+There is still no JTAG or trace buffer. Boot remains dependent on external
+Flash, external PSRAM and the QSPI controller. The stackless firmware POST
+prints `F`, `R`, `D`, `B` and `S` stage markers before ordinary C runtime
+services are required.
 
 The 115200 baud UART rate is fixed at synthesis time. A runtime divisor is
 not currently exposed, so changing baud requires rebuilding the design.

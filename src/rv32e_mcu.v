@@ -5,6 +5,7 @@ module rv32e_mcu #(
     parameter integer BAUD = 115_200
 ) (
     input wire clk, rst_n, uart_in,
+    input wire debug_halt_request,
     input wire [7:0] gpio_in,
     output reg [7:0] gpio_out,
     output wire uart_out,
@@ -12,14 +13,18 @@ module rv32e_mcu #(
     input wire [3:0] dq_in,
     output wire [3:0] dq_out, dq_oe,
     output wire halted,
-    output wire [2:0] fault
+    output wire [2:0] fault,
+    output wire [31:0] debug_pc,
+    output wire [31:0] debug_instruction,
+    output wire [31:0] debug_memory_address,
+    output wire [2:0] debug_state,
+    output wire memory_initialized
 );
     wire valid, ready, error, instruction_fetch;
     wire [31:0] addr, write_data, read_data;
     wire [3:0] write_mask;
     // Give both memories time to power up before the first fetch.
     reg power_ready;
-    wire memory_initialized;
     wire core_reset_n = rst_n && memory_initialized;
     wire flash_selected = addr[31:24] == 8'h00;
     wire ram_selected = addr[31:23] == 9'h002;
@@ -41,6 +46,7 @@ module rv32e_mcu #(
     reg timer_pending;
     wire uart_write = uart_data_selected && write_mask[0];
     reg [31:0] counter;
+    reg [1:0] debug_halt_sync;
 
     assign ready = valid && (memory_selected ? ram_ready : !(uart_write && uart_busy));
     assign error = valid && !(memory_selected || gpio_out_selected ||
@@ -62,6 +68,7 @@ module rv32e_mcu #(
         .rst_n(core_reset_n),
         .timer_irq(timer_pending),
         .uart_irq(rx_available),
+        .debug_halt_request(debug_halt_sync[1]),
         .valid(valid),
         .instruction_fetch(instruction_fetch),
         .addr(addr),
@@ -71,7 +78,11 @@ module rv32e_mcu #(
         .error(error),
         .read_data(read_data),
         .halted(halted),
-        .fault(fault)
+        .fault(fault),
+        .debug_pc(debug_pc),
+        .debug_instruction(debug_instruction),
+        .debug_memory_address(debug_memory_address),
+        .debug_state(debug_state)
     );
     qspi_memory memory (
         .clk(clk), .rst_n(rst_n), .valid(valid && memory_selected),
@@ -81,9 +92,36 @@ module rv32e_mcu #(
         .ready(ram_ready), .read_data(ram_data), .flash_cs_n(flash_cs_n),
         .ram_cs_n(ram_cs_n), .sck(mem_sck), .dq_in(dq_in), .dq_out(dq_out), .dq_oe(dq_oe)
     );
+    wire cpu_uart_start = ready && !error && uart_write;
+    wire packet_uart_start;
+    wire [7:0] packet_uart_data;
+    wire uart_done;
+    wire fault_halt =
+        debug_state == 3'd4 && fault != 0 && fault != 3'd5;
+
+    debug_uart_packet debug_packet (
+        .clk(clk),
+        .rst(!rst_n),
+        .trigger(fault_halt),
+        .fault(fault),
+        .pc(debug_pc),
+        .instruction(debug_instruction),
+        .memory_address(debug_memory_address),
+        .core_state(debug_state),
+        .tx_busy(uart_busy),
+        .tx_done(uart_done),
+        .start(packet_uart_start),
+        .data(packet_uart_data)
+    );
+
     uart_tx #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) uart (
-        .clk(clk), .rst(!rst_n), .start(ready && !error && uart_write),
-        .data(write_data[7:0]), .tx(uart_out), .busy(uart_busy), .done()
+        .clk(clk),
+        .rst(!rst_n),
+        .start(cpu_uart_start || packet_uart_start),
+        .data(cpu_uart_start ? write_data[7:0] : packet_uart_data),
+        .tx(uart_out),
+        .busy(uart_busy),
+        .done(uart_done)
     );
     uart_rx #(.CLK_HZ(CLK_HZ), .BAUD(BAUD)) receiver (
         .clk(clk), .rst_n(rst_n), .serial_in(uart_in),
@@ -98,9 +136,11 @@ module rv32e_mcu #(
             timer_pending <= 0;
             counter <= 0;
             gpio_out <= 0;
+            debug_halt_sync <= 0;
         end else begin
             power_ready <= power_ready || next_counter[11];
             counter <= next_counter;
+            debug_halt_sync <= {debug_halt_sync[0], debug_halt_request};
             if (&counter[15:0]) timer_pending <= 1;
             else if (ready && tick_ack_selected && word_write) timer_pending <= 0;
             if (ready && gpio_out_selected && write_mask[0])

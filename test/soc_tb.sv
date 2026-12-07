@@ -6,8 +6,9 @@ module soc_tb;
     reg clk = 0;
     always #62.5 clk = !clk;
     reg rst_n = 0, ena = 0;
+    reg [7:0] ui_in = 8'b0000_1000;
     wire [7:0] uo_out, uio_out, uio_oe;
-    reg uart_rx = 1;
+    wire uart_rx = ui_in[3];
     wire uart_out = uo_out[4];
     wire halted = uo_out[5];
     wire flash_cs_n = uio_oe[0] ? uio_out[0] : 1'b1;
@@ -21,7 +22,7 @@ module soc_tb;
         {2'b00, chip_data[3:2], 1'b0, chip_data[1:0], 1'b0} : 8'h00;
 
     tt_um_sherlock_rv32e dut (
-        .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in({4'b0, uart_rx, 3'b0}),
+        .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in(ui_in),
         .uo_out(uo_out), .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe)
     );
 
@@ -48,6 +49,7 @@ module soc_tb;
     integer latency_start_cycle = -1;
     integer measured_uart_latency = -1;
     integer trace_cycle = 0;
+    integer debug_select;
     always @(negedge rst_n) begin
         psram_reset_stage = 0;
         selected_flash = 0;
@@ -158,13 +160,13 @@ module soc_tb;
         if (chip_driving && oe != 0) $fatal(1, "QSPI contention");
 
     task automatic send_uart(input [7:0] data);
-        uart_rx = 0;
+        ui_in[3] = 1'b0;
         #BIT_NS;
         for (integer bit_num = 0; bit_num < 8; bit_num = bit_num + 1) begin
-            uart_rx = data[bit_num];
+            ui_in[3] = data[bit_num];
             #BIT_NS;
         end
-        uart_rx = 1;
+        ui_in[3] = 1'b1;
         #BIT_NS;
     endtask
 
@@ -345,6 +347,37 @@ module soc_tb;
         $display("Flash quad reads: %0d; PSRAM quad reads: %0d; PSRAM quad writes: %0d",
                  flash_reads, ram_reads, ram_writes);
         $display("Longest PSRAM CE# low pulse: %.3f ns", max_ram_select);
+
+`ifndef GL_TEST
+        ui_in[7] = 1'b1;
+        for (debug_select = 0; debug_select < 7; debug_select = debug_select + 1) begin
+            ui_in[6:4] = debug_select[2:0];
+            #1;
+            case (debug_select)
+                0: if (uo_out !== dut.mcu.debug_pc[7:0])
+                    $fatal(1, "Debug view PC byte 0 mismatch");
+                1: if (uo_out !== dut.mcu.debug_pc[15:8])
+                    $fatal(1, "Debug view PC byte 1 mismatch");
+                2: if (uo_out !== dut.mcu.debug_pc[23:16])
+                    $fatal(1, "Debug view PC byte 2 mismatch");
+                3: if (uo_out !== dut.mcu.debug_instruction[7:0])
+                    $fatal(1, "Debug view instruction byte 0 mismatch");
+                4: if (uo_out !== dut.mcu.debug_instruction[15:8])
+                    $fatal(1, "Debug view instruction byte 1 mismatch");
+                5: if (uo_out !== dut.mcu.debug_memory_address[7:0])
+                    $fatal(1, "Debug view address byte 0 mismatch");
+                default: if (uo_out !== dut.mcu.debug_memory_address[15:8])
+                    $fatal(1, "Debug view address byte 1 mismatch");
+            endcase
+        end
+        ui_in[6:4] = 3'd7;
+        #1;
+        if (uo_out !== {halted, |dut.mcu.fault, dut.mcu.fault, dut.mcu.debug_state})
+            $fatal(1, "Debug view status byte mismatch");
+        ui_in[7] = 1'b0;
+        ui_in[6:4] = 3'b0;
+        $display("Debug view pin mux PASS");
+`endif
 `ifndef GL_TEST
         if (uart_stress_mode) begin
             if (measured_uart_latency < 0 || measured_uart_latency > 32)

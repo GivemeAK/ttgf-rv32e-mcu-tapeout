@@ -21,8 +21,8 @@ jobs:
             python3 \
             yosys
 
-      - name: Run core and ALU regressions
-        run: make -B core-test alu-test core-benchmark-test
+      - name: Run core, debug-halt and ALU regressions
+        run: make -B core-test debug-halt-test alu-test core-benchmark-test
 
       - name: Run bounded formal checks
         run: make -B formal-test
@@ -41,3 +41,6 @@ jobs:
 
       - name: Run official FreeRTOS RV32E port stress
         run: make freertos-test
+
+      - name: Run full QSPI and post-mortem fault injection
+        run: make -C fpga/tang_primer_25k simulate-faults

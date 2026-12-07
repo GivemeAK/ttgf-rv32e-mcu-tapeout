@@ -22,6 +22,7 @@ module core_benchmark_tb;
         .rst_n(rst_n),
         .timer_irq(1'b0),
         .uart_irq(1'b0),
+        .debug_halt_request(1'b0),
         .valid(valid),
         .instruction_fetch(instruction_fetch),
         .addr(addr),

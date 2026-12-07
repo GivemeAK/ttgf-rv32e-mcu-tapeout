@@ -1,9 +1,10 @@
 CROSS ?= riscv64-unknown-elf-
 ARCH = -march=rv32e -mabi=ilp32e
-IRQ_ARCH = -march=rv32e_zicsr -mabi=ilp32e
+IRQ_ARCH = -march=rv32e -mabi=ilp32e
 BUILD ?= build
 FIRMWARE_CPPFLAGS ?=
-RTL = ../../src/rv32e_core.v ../../src/qspi_memory.v ../../src/uart_tx.sv \
+RTL = ../../src/rv32e_core.v ../../src/debug_uart_packet.v \
+	../../src/qspi_memory.v ../../src/rv32e_mcu.v ../../src/uart_tx.sv \
 	src/uart_rx_fpga.v src/qspi_slave_model.v src/rv32e_fpga_soc.v \
 	src/boot_rom.v src/tang_primer_25k_top.v
 

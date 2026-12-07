@@ -26,6 +26,8 @@ module qspi_fault_tb;
     integer character_count = 0;
     reg [7:0] character;
     integer bit_index;
+    integer packet_index;
+    reg [7:0] packet_checksum;
 
     initial begin
         expected_fail = {"RV32E SELFTEST FAIL", 8'h0a};
@@ -44,12 +46,32 @@ module qspi_fault_tb;
         if ($test$plusargs("flash-blank")) begin
             wait (dut.soc.halted);
             repeat (4) @(posedge clk);
-            if (dut.soc.fault !== 3'd1 || dut.soc.core.pc !== 32'b0)
+            if (dut.soc.fault !== 3'd1 || dut.soc.debug_pc !== 32'b0)
                 $fatal(1, "Blank Flash diagnosis mismatch: fault=%0d pc=%h",
-                       dut.soc.fault, dut.soc.core.pc);
-            if (character_count != 0)
-                $fatal(1, "Blank Flash unexpectedly produced UART output");
-            $display("QSPI fault test PASS: blank Flash -> fault 1 at PC 0");
+                       dut.soc.fault, dut.soc.debug_pc);
+            wait (character_count >= 16);
+            if (received[127:120] !== 8'hA5 ||
+                received[119:112] !== 8'h5A ||
+                received[111:104] !== 8'h01 ||
+                received[103:96]  !== 8'h01 ||
+                received[95:88]   !== 8'h00 ||
+                received[87:80]   !== 8'h00 ||
+                received[79:72]   !== 8'h00 ||
+                received[71:64]   !== 8'hFF ||
+                received[63:56]   !== 8'hFF ||
+                received[55:48]   !== 8'hFF ||
+                received[47:40]   !== 8'hFF ||
+                received[15:8]    !== 8'd4)
+                $fatal(1, "Malformed post-mortem UART packet: %h", received[127:0]);
+            packet_checksum = 8'b0;
+            for (packet_index = 0; packet_index < 15; packet_index = packet_index + 1)
+                packet_checksum =
+                    packet_checksum ^ received[(15 - packet_index) * 8 +: 8];
+            if (packet_checksum !== received[7:0])
+                $fatal(1, "Bad post-mortem packet checksum");
+            $display(
+                "QSPI fault test PASS: blank Flash -> fault 1, PC 0, post-mortem packet"
+            );
         end else begin
             wait (received == expected_fail || dut.soc.halted);
             if (received !== expected_fail)

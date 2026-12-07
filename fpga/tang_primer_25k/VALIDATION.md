@@ -8,12 +8,14 @@ on `debug/qspi-fpga-harness` and does not alter the submitted silicon RTL.
 
 | Source | SHA256 |
 |---|---|
-| `src/rv32e_core.v` | `f85775521384e2f260c0f11639a14a2be905511577c1fedc3eec9490797bcf95` |
+| `src/rv32e_core.v` | `15b7500d5855370a0ad6a2ef50cd4d6d8e7a41a4ab788aa04924d7ab5c358e92` |
+| `src/rv32e_mcu.v` | `6568d808b1eef4f880127911aaadd1d8c8cd7787483732f1d3a0c0f4af29607f` |
+| `src/debug_uart_packet.v` | `d760e2fc9bdf2e33d9d5dd9323618bdd3eedcb763a82e916499d90032d017f4a` |
 | `src/qspi_memory.v` | `c43f2fcf8792b6e669a645ed639da975060b50271b9005ae34c9f816ecf08a42` |
 | `src/uart_tx.sv` | `be019f4c8cde9b319d17e845b36f77f5b48532a9b04de9c1621c0099473c59f4` |
 | `src/uart_rx_fpga.v` | `16eb820b16807b899669348d19ef8ae655fd19ce3dac1f115f5d937ece2a0dda` |
 | `src/qspi_slave_model.v` | `4bf0e8ba256706a2cf37ca17426ffcdd250e70ebd8a289d9c3fe55ead9ed2039` |
-| `src/rv32e_fpga_soc.v` | `0b07d22d5377d29a8329dc35576fec7133b6fd485bd150ab899993dc5d0fb43a` |
+| `src/rv32e_fpga_soc.v` | `5e22d17788ee4105aed80bf3e32e605b6a69670d4579eea280435f0822805734` |
 | `src/tang_primer_25k_top.v` | `02015ecdfc8e10734bf38424152f60258b7d0b07d694a442ab084037ed753a98` |
 | `src/boot_rom.v` | `84b9b2f8427e3bcd71e375d7d9d8bb0c788ccaba07cc41daa6cdedcc23e5f3b3` |
 | `sdk/start.S` | `b55a5fa5faba50a5bfe44cec31d012d2db1c4b76bee1b7b7aba657bb6e668759` |
@@ -47,6 +49,9 @@ implements the Flash/PSRAM command and transfer timing.
 | 8 KiB word sweep plus half-word and byte-mask RAM test | Pass | Pass | Pass |
 | Blank-Flash fault diagnosis | Pass | N/A | Not injected in hardware |
 | Stuck-PSRAM fault diagnosis | Pass | N/A | Not injected in hardware |
+| Fatal-fault post-mortem UART packet | Pass | N/A | Not injected in hardware |
+| Debug HALT_REQUEST boundary and resume | Pass | N/A | Not exposed by Tang target |
+| Eight-view debug pin mux | Pass | N/A | Not exposed by Tang target |
 | 50 MHz timing closure | N/A | Pass | Pass |
 | UART hardware output | Pass | N/A | Pass |
 
@@ -80,14 +85,14 @@ emulated QSPI PSRAM.
 
 | Resource | Usage | Utilization |
 |---|---:|---:|
-| Logic (LUT, ALU, ROM16) | 3,356 / 23,040 | 15% |
-| Registers | 1,380 / 23,280 | 6% |
-| CLS | 2,435 / 11,520 | 22% |
+| Logic (LUT, ALU, ROM16) | 3,352 / 23,040 | 15% |
+| Registers | 1,399 / 23,280 | 6% |
+| CLS | 2,478 / 11,520 | 22% |
 | BSRAM | 32 / 56 | 58% |
 | I/O | 5 / 86 | 6% |
 
-The POST-image 50 MHz timing report has zero setup and hold violations. The
-reported maximum system-clock frequency is 52.237 MHz.
+The debug-candidate POST-image 50 MHz timing report has zero setup and hold
+violations. The reported maximum system-clock frequency is 55.862 MHz.
 
 All three volatile SRAM download operations completed successfully. No
 persistent Flash was modified.

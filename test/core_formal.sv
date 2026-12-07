@@ -5,7 +5,7 @@ module core_formal (
 );
     reg [2:0] reset_count = 0;
     wire rst_n = reset_count >= 3'd2;
-    reg timer_irq, uart_irq;
+    reg timer_irq, uart_irq, debug_halt_request;
     reg ready, error;
     reg [31:0] read_data;
     wire valid, instruction_fetch;
@@ -19,6 +19,7 @@ module core_formal (
         .rst_n(rst_n),
         .timer_irq(timer_irq),
         .uart_irq(uart_irq),
+        .debug_halt_request(debug_halt_request),
         .valid(valid),
         .instruction_fetch(instruction_fetch),
         .addr(addr),
